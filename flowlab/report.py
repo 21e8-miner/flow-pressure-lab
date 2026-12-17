@@ -117,3 +117,52 @@ def signal_report(signal: pd.DataFrame, diagnostics: dict, path: Path, portfolio
     <footer>Signal numbers are research estimates, not third-party performance. Input files, vendor attribution, units, trade lag, and portfolio constraints are documented in README.md.</footer>"""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(base_html("Research Signal | Flow Pressure Lab", markup), encoding="utf-8")
+
+
+def attribution_report(attributed: pd.DataFrame, summary: dict, path: Path) -> None:
+    """Interactive issuer-derived observation comparison, not a market return chart."""
+    raw_rows = attributed[["ticker", "name", "net_value_usd", "net_value_beyond_growth_usd",
+                           "growth_component_usd", "growth_masked_reduction"]].to_dict("records")
+    content = f"""
+    <div class='eyebrow'>FLOW PRESSURE LAB / OBSERVED RECONCILIATION / 02</div>
+    <h1>Value up on the surface.<br><span style='color:var(--down)'>Relative weight down.</span></h1>
+    <p class='lead'>ETF holdings changes can be positive while growth-adjusted allocation changes are negative. This is the difference between absolute ownership and relative commitment.</p>
+    <div class='badges'><span class='pill'>AS OF {html.escape(summary['observation_date'])}</span>
+      <span class='pill'>13 SELECTED NAMES ONLY</span><span class='pill'>NO PRICE / ADV / RETURN FORECAST</span></div>
+    <div class='grid'>
+      <div class='metric'><small>Selected securities</small><div class='val'>{summary['rows']}</div><small>Nonrepresentative slice</small></div>
+      <div class='metric'><small>Sign reversals</small><div class='val'>{summary['raw_vs_relative_sign_reversals']}</div><small>Raw versus adjusted</small></div>
+      <div class='metric'><small>Raw increases, negative residuals</small><div class='val'>{summary['raw_increase_relative_decrease_count']}</div><small>All identified reversals</small></div>
+      <div class='metric'><small>Growth component, selected</small><div class='val'>{fmt_millions(summary['selected_growth_component_usd'])}</div><small>Difference, not investor subscriptions</small></div>
+    </div>
+    <section><div class='sec-head'><div><h2>One security, three different measurements</h2>
+      <span class='muted'>Choose a subset to inspect the decomposition</span></div>
+      <div class='controls'><button class='active' id='attr-all'>All names</button><button id='attr-hidden'>Hidden reductions</button><button id='attr-positive'>Positive adjusted</button></div></div>
+      <div class='table-scroller'><table>
+        <thead><tr><th>Security</th><th>Raw holdings Δ</th><th>Beyond growth</th><th>Growth component</th></tr></thead>
+        <tbody id='attr-body'></tbody></table></div>
+      <div class='sec-body'><div class='note'>Arithmetic identity: raw holding value change = growth-adjusted residual + growth component. The residual is the provider's estimate, not a verified investor trade or net short. Growth-adjusted holdings changes can also reflect index reconstitution, corporate actions and estimation methods.</div></div>
+    </section>
+    <section><div class='sec-head'><h2>Research implications</h2></div>
+      <div class='sec-body'><div class='explain'>
+      <div><div class='eyebrow'>01 / Allocation effect</div><h2>ΔFund size ≠ manager preference</h2><p class='muted'>Separate the proportional share increase from relative reallocation.</p></div>
+      <div><div class='eyebrow'>02 / Counterparty</div><h2>Demand ≠ price impact</h2><p class='muted'>AP inventory, share issuance and discretionary sellers may absorb index exposure.</p></div>
+      <div><div class='eyebrow'>03 / Alpha test</div><h2>Ex ante surprise matters</h2><p class='muted'>Test predicted changes against returns after publication and after costs, not contemporaneous price moves.</p></div>
+      </div></div></section>
+    <footer>Source: <a href='https://tickerinside.com/api/v1/flows.json'>TickerInside</a>, issuer-derived observation extract dated November 3, 2026. <a href='https://tickerinside.com/legal/#history'>Provider history terms</a>. The sample is not comprehensive, contemporaneous stock liquidity is unavailable and no investment recommendation is implied.</footer>
+    """
+    js = "const attributionRows=" + json.dumps(raw_rows, ensure_ascii=True).replace("<", "\\u003c") + ";" + r"""
+    let show='all';
+    const cash=n=>(n>0?'+':n<0?'−':'')+'$'+(Math.abs(n)/1e6).toFixed(1)+'M';
+    const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const signed=n=>n>=0?'up':'down';
+    function redraw(){let rows=attributionRows.filter(r=>show==='all'||(show==='hidden'&&r.growth_masked_reduction)||(show==='positive'&&r.net_value_beyond_growth_usd>0));
+      const cols=['net_value_usd','net_value_beyond_growth_usd','growth_component_usd'];
+      document.getElementById('attr-body').innerHTML=rows.map(r=>'<tr><td><span class="symbol">'+safe(r.ticker)+'</span><span class="name">'+safe(r.name)+'</span></td>'+cols.map(col=>'<td class="'+signed(r[col])+'">'+cash(r[col])+'</td>').join('')+'</tr>').join('');
+      for(const name of ['all','hidden','positive'])document.getElementById('attr-'+name).classList.toggle('active',name===show);
+    }
+    for(const name of ['all','hidden','positive'])document.getElementById('attr-'+name).addEventListener('click',()=>{show=name;redraw()});
+    redraw();
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(base_html("ETF Growth vs Reallocation | Flow Pressure Lab", content, js), encoding="utf-8")

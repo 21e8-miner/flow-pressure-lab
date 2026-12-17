@@ -1,0 +1,4 @@
+event_id,snapshot_asof,from_fund,to_fund,ticker,transfer_usd,from_weight,to_weight,delta_weight,exposure_delta_usd,research_only
+walmart_staples,2026-12-16,SPY,XLP,WMT,50000.0,0.0088,0.1107,0.1019,5095.0,True
+semi_rotation,2026-12-16,SPY,SOXX,NVDA,50000.0,0.0495,0.0584,0.008899999999999998,444.9999999999999,True
+semi_rotation,2026-12-16,SPY,SOXX,MU,50000.0,0.015,0.0805,0.0655,3275.0,True

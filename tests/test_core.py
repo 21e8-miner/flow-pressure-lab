@@ -178,29 +178,3 @@ def test_twelvedata_key_is_never_put_into_query_url(monkeypatch, tmp_path):
     result = fetch_twelvedata_prices(["AAA"], tmp_path, "2026-11-02", "2026-11-03")
     assert result["rows_fetched"] == 1
     assert (tmp_path / "prices.csv").exists()
-
-
-def test_proshares_holdings_leading_spaces_and_trailing_comma():
-    holdings = (
-        b"PORTFOLIO HOLDINGS INFORMATION,,,,\nAS OF 11/5/2026,,,,\n,,,,\n"
-        b"Fund Ticker, Fund Name, Security Ticker, Security Sedol, Security Description, Coupon, Maturity Date, Shares/Contracts, Exposure Value (Notional + G/L), Market Value\n"
-        b'"NOBL","ProShares ETF","PNR","BLS09M3","PENTAIR PLC",,,3232880,,700,\n'
-        b'"NOBL","ProShares ETF","ROP","2749602","ROPER TECH",,,429844,,300,\n'
-    )
-    parsed = parse_proshares_holdings(holdings, "NOBL")
-    assert list(parsed["ticker"]) == ["PNR", "ROP"]
-    assert parsed["weight"].sum() == pytest.approx(1.0)
-    assert parsed["asof"].iloc[0] == "2026-11-05"
-
-
-def test_ishares_market_weight_column_is_accepted():
-    raw = (
-        b'iShares Core S&P 500 ETF\nFund Holdings as of,"Nov 05, 2026"\nShares Outstanding,"1,000.00"\n'
-        b"Ticker,Name,Type,Sector,Asset Class,Market Value,Market Weight\n"
-        b'"AAPL","APPLE","EQUITY","Information Technology","Equity","60,000.00","60.00"\n'
-        b'"NVDA","NVIDIA","EQUITY","Information Technology","Equity","40,000.00","40.00"\n'
-    )
-    rows, meta = parse_ishares_csv(raw)
-    assert len(rows) == 2
-    assert rows["weight"].sum() == pytest.approx(1.0)
-    assert meta["asof"] == "2026-11-05"

@@ -1,0 +1,7 @@
+event_id,fund,ticker,weight,asof,source_url
+walmart_staples,SPY,WMT,0.0088,2026-12-16,https://www.schwab.wallst.com/schwab/Prospect/research/etfs/schwabETF/index.asp?symbol=SPY&type=holdings
+walmart_staples,XLP,WMT,0.1107,2026-12-16,https://www.ssga.com/us/en/individual/etfs/state-street-consumer-staples-select-sector-spdr-etf-xlp
+semi_rotation,SPY,NVDA,0.0495,2026-12-16,https://www.ssga.com/us/en/institutional/etfs/state-street-spdr-sp-500-etf-trust-spy
+semi_rotation,SOXX,NVDA,0.0584,2026-12-16,https://www.schwab.wallst.com/schwab/Prospect/research/etfs/schwabETF/index.asp?symbol=SOXX&type=holdings
+semi_rotation,SPY,MU,0.0150,2026-12-16,https://www.schwab.wallst.com/schwab/Prospect/research/etfs/schwabETF/index.asp?symbol=SPY&type=holdings
+semi_rotation,SOXX,MU,0.0805,2026-12-16,https://www.schwab.wallst.com/schwab/Prospect/research/etfs/schwabETF/index.asp?symbol=SOXX&type=holdings

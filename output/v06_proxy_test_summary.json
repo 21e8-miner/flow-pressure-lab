@@ -1,0 +1,30 @@
+{
+  "method": "Each day's mirrored NAV-based implied index return is the median of the four leverage-adjusted fund NAV returns. Index-equivalent resetting and share-change proxy derived from four selected funds per family. The predictor is end-of-day reconstructed and aligned with the following fund-implied index return.",
+  "validity": "Descriptive retrospective test. No fund shares-availability timestamps, no intraday trading records, and no independently sourced historical index total-return series. Mirror data are mutable and retrospectively adjusted for splits. Zero evidence of investable alpha in this test.",
+  "period": [
+    "2026-07-01",
+    "2026-10-30"
+  ],
+  "families": {
+    "SPX": {
+      "observation_days": 86,
+      "lagged_pairs": 85,
+      "lagged_correlation": -0.02717056361063195,
+      "naive_pvalue_independent_sessions": 0.8050345465439308,
+      "tail_sample_size": 8,
+      "low_flow_tail_next_return_mean": 0.0027645,
+      "high_flow_tail_next_return_mean": 0.001864625,
+      "high_minus_low_tail_difference": -0.0008998750000000001
+    },
+    "NDX": {
+      "observation_days": 86,
+      "lagged_pairs": 85,
+      "lagged_correlation": 0.08241958091942993,
+      "naive_pvalue_independent_sessions": 0.45331660579830946,
+      "tail_sample_size": 8,
+      "low_flow_tail_next_return_mean": 0.0011319999999999993,
+      "high_flow_tail_next_return_mean": 0.005411,
+      "high_minus_low_tail_difference": 0.004279000000000001
+    }
+  }
+}

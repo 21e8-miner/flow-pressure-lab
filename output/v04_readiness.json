@@ -1,0 +1,15 @@
+{
+  "version": "0.4.0",
+  "research_cutoff": "2026-11-07",
+  "real_observed_selected_rows": 13,
+  "real_observed_date": "2026-11-03",
+  "observed_source": "https://tickerinside.com/api/v1/flows.json",
+  "complete_historical_etf_flow_panel": false,
+  "complete_total_return_market_cap_panel": false,
+  "live_issuer_raw_downloads_completed_in_build_environment": false,
+  "stock_level_real_out_of_sample_alpha_measured": false,
+  "net_of_cost_live_strategy_returns_measured": false,
+  "software_unit_tests_passed": 54,
+  "software_unit_tests": "synthetic regression fixtures and rejection-gate tests only",
+  "next_measurable_gate": "Assemble date-stamped historical holdings, daily official ETF NAV/shares, complete benchmark, total-return-adjusted closes, historical market cap, and issuer/short-interest publication clocks."
+}

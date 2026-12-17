@@ -64,13 +64,13 @@ A 10× ratio over that cap range implies an exponent around 0.390. The original 
 
 **Incremental stock-predictability test (implemented):** Condition on 20-session price momentum, log stock dollar volume, and sector fixed effects. Does the daily cross-sectional flow coefficient retain sign and economic size out of sample? The implementation demands 25+ valid days with 20+ matched securities, and returns `insufficient` rather than claiming significance for smaller samples. Add actual size, valuation, options positioning and earnings events in a larger institutional build.
 
-**Clock test (partially implemented):** Only use disclosures available at the point a signal was formed. The package defaults to disallow same-day issuer data if actual release date is missing; signals trade no sooner than *the next trading day's close*. A continuous mechanical flow that is fully priced *before* an after-close issuer print is not necessarily monetizable using the disclosed figures.
+**Clock test (implemented for the data model, pending real issuer timestamp validation):** Only use disclosures available at the point a signal was formed. The package defaults to disallow same-day issuer data if actual release date is missing; signals trade no sooner than *the next trading day's close*. A continuous mechanical flow that is fully priced *before* an after-close issuer print is not necessarily monetizable using the disclosed figures.
 
-**Stress / momentum-collision test (planned):** Does the factor help when trailing momentum turns negatively aligned with mechanical flow? Test 2008, 2020, 2022 and post-2026 eventually, using authentic *point-in-time* holdings. No historical backtest across these crises is currently present.
+**Stress / momentum-collision test (alignment statistic implemented, predictive evaluation planned):** Does the factor help when trailing momentum turns negatively aligned with mechanical flow? Test 2008, 2020, 2022 and post-2026 eventually, using authentic *point-in-time* holdings. No historical backtest across these crises is currently present.
 
 **Supply response test (planned):** Match high ETF flow-pressure names by stock issuance and compensation dilution. The plausible return effect should be stronger where marginal issue supply and dealer absorption are more constrained, controlling for momentum, earnings and size. Explicitly test asymmetry in inflow versus redemption regimes.
 
-**Tradeability test (planned):** Measure realized closing auction impact, bid-ask and market depth (not just ADV), expected capacity, market impact under large orders and tax-lot turnover. A statistical price association that cannot survive realistic implementation is not portfolio alpha.
+**Tradeability test (ADV participation limit implemented, execution-price verification planned):** Measure realized closing auction impact, bid-ask and market depth (not just ADV), expected capacity, market impact under large orders and tax-lot turnover. A statistical price association that cannot survive realistic implementation is not portfolio alpha.
 
 ## 6. Interpreting forecast economics
 
@@ -98,3 +98,43 @@ Actual capital flows (data) -> Expected next flow (prediction)
 6. **Institutional portfolio implementation:** dividend-and-split-adjusted point-in-time total returns, benchmark constituent history, beta/risk covariance, transaction-cost model, tax-aware lot choice and client IPS limits.
 
 **Recommendation for a research program:** first establish whether issuer creation-rate forecasts beat zero, then whether broad passive pressure predicts anything after price momentum and liquidity. Only then spend on expensive quote feeds and 4,000-fund holdings ingestion. More data volume is not proof of alpha.
+
+## 8. Research update — November 7, 2026 (v0.2)
+
+### Concrete arithmetic from issuer-derived observations
+
+Among the 13 **selected** November 3, 2026 TickerInside observations, exactly five names have positive absolute ETF holdings value changes but negative changes *relative to proportional fund growth*: AAPL, MSFT, NVDA, AMZN and AVGO. The selected raw holdings changes sum to −$287,533,438; growth-adjusted residuals sum to −$759,328,545; the arithmetic difference is +$471,795,107. The values are derived from the supplied extract, are subject to provider methodology, do not represent market-wide demand, and cannot be attributed solely to ETF subscriptions. See `output/observed_attribution.csv` and `output/flow_decomposition_v02.html`.
+
+### Distinguish five related forecasts
+
+1. **ETF unit creation:** estimate the number of primary shares issued/redeemed. Observable in official shares outstanding histories, but with split and release-date limitations.
+2. **Underlying replication demand:** multiply by published security weights. This is an exposure-equivalent, not spot executed dollar flow; AP inventory and in-kind transfers intervene.
+3. **Active reallocation:** rebalance changes above proportional fund growth (the TickerInside metric). Could reflect index changes or corporate events rather than active discretion.
+4. **Systematic hedger demand:** estimate target exposure changes after accounting for previous-day price drift. Requires model assumptions, strategy AUM and exact execution conventions.
+5. **Residual price impact:** subtract responsive seller supply and dealer capacity, then normalize by *executable* liquidity. The present implementation has no observed counterparty data; an ADV score is **not** a price-impact estimate.
+
+The strongest candidate alpha is probably **anticipated flow surprise relative to expected passive allocation and responsive supply**, rather than raw ETF AUM growth. This is a hypothesis requiring substantial historical verification.
+
+### New falsification tests and guardrails
+
+- **Fund-level placebo:** compare forecast improvement against zero creations and previous-day creations for each fund separately. Test whether a gain comes only from a few high-AUM instruments. Restrict the universe before looking at outcomes.
+- **Sector/size controls:** simple market-cap-weighted flow predictions mechanically favor mega-caps; control for dated market cap and price trends before declaring a new factor. Current incremental test lacks market cap and therefore cannot prove independence from size.
+- **Timing placebo:** shift the signal one or two sessions **later**, and compare forward returns. A prepublication price response is not captured by a postpublication strategy.
+- **Transmission placebo:** compare in-kind-heavy creations against confirmed cash purchases where issuer or AP creation-basket data exist. Equal predicted exposure need not produce equal spot trading.
+- **Supply interaction:** test whether dated stock issuance/buybacks, lock-up expirations and employee sales modify impact of predicted flows. Do not substitute quarterly issuance levels for daily real order-flow without a calibrated response model.
+- **Return attribution:** backtest the active-weight overlay, not a stand-alone long book which may be inadvertently rewarded by equity beta. Quantify alpha net of portfolio drift, capacity, tax friction and dividends.
+
+### Why 1% alpha is a demanding target
+
+With a **hypothetical** 1% gross annual alpha, 100 basis points are available to cover every implementation and advisory expense. At a **hypothetical** 5 bps cost per dollar traded, 20 dollars of annual *gross traded notional* per dollar of portfolio NAV would consume the full 100 bps before fees, market impact and taxes. This is arithmetic, not a claim about Tier1 turnover. Even a genuine predictive signal can be economically worthless if it requires frequent turnover.
+
+### Disclosure regime that affects historical coverage
+
+The SEC extended the 2024 Form N-PORT enhanced monthly-disclosure amendments to November 17, 2027 for larger fund groups and May 18, 2028 for smaller groups, and in February 2026 proposed restoring quarterly public disclosure (not final in the sources checked). Public SEC N-PORT bulk datasets through 2026 Q3 are quarterly postings, with portfolio snapshots insufficient for daily ETF-flow reconstruction. See:
+
+- https://www.sec.gov/newsroom/press-releases/2025-64
+- https://www.sec.gov/newsroom/press-releases/2026-19-sec-proposes-amendments-reduce-burdens-reporting-fund-portfolio-holdings
+- https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets
+- https://academic.oup.com/rfs/article/38/12/3461/8280528 (2025 peer-reviewed passive mega-firm effect)
+
+The contemporaneous T1A website still states that the manager is not currently a registered investment adviser. A Form D financing filing is not an ETF prospectus or evidence of an operating strategy.

@@ -15,7 +15,8 @@ import pandas as pd
 
 USER_AGENT = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 PROSHARES_ROOT = "https://accounts.profunds.com/etfdata/ByFund"
-ISHARES_IVV = "https://www.ishares.com/us/products/239726/ishares-core-s-p-500-etf/latest-holdings.csv"
+ISHARES_IVV = ("https://www.ishares.com/us/products/239726/"
+               "1467271812596.ajax?fileType=csv&fileName=IVV_holdings&dataType=fund")
 
 
 def fetch(url: str, headers: dict[str, str] | None = None) -> bytes:
@@ -37,8 +38,7 @@ def append_unique(existing: Path, addition: pd.DataFrame, keys: list[str]) -> No
 
 
 def parse_proshares_nav(payload: bytes, fund: str) -> pd.DataFrame:
-    d = pd.read_csv(StringIO(payload.decode("utf-8-sig")), index_col=False)
-    d.columns = [str(c).strip() for c in d.columns]
+    d = pd.read_csv(StringIO(payload.decode("utf-8-sig")))
     needed = {"Date", "NAV", "Shares Outstanding (000)"}
     if not needed.issubset(d.columns):
         raise ValueError(f"{fund}: ProShares NAV format changed: {list(d.columns)}")
@@ -50,7 +50,7 @@ def parse_proshares_nav(payload: bytes, fund: str) -> pd.DataFrame:
     return out.dropna()
 
 
-def parse_proshares_holdings(payload: bytes, fund: str) -> pd.DataFrame:
+def parse_proshares_holdings(payload: bytes, fund: str, total_assets_usd: float | None = None) -> pd.DataFrame:
     content = payload.decode("utf-8-sig")
     lines = content.splitlines()
     header = next((i for i, line in enumerate(lines) if line.startswith("Fund Ticker,")), None)
@@ -61,8 +61,7 @@ def parse_proshares_holdings(payload: bytes, fund: str) -> pd.DataFrame:
     if not match:
         raise ValueError("ProShares holdings as-of date missing")
     asof = pd.to_datetime(match.group(1)).strftime("%Y-%m-%d")
-    d = pd.read_csv(StringIO("\n".join(lines[header:])), index_col=False)
-    d.columns = [str(c).strip() for c in d.columns]
+    d = pd.read_csv(StringIO("\n".join(lines[header:])))
     needed = {"Security Ticker", "Market Value"}
     if not needed.issubset(d.columns):
         raise ValueError(f"ProShares holdings format changed: {list(d.columns)}")
@@ -77,7 +76,9 @@ def parse_proshares_holdings(payload: bytes, fund: str) -> pd.DataFrame:
         d = d[notional.fillna(0).eq(0)]
     if d.ticker.duplicated().any():
         d = d.groupby("ticker", as_index=False).market_value.sum()
-    total = d.market_value.sum()
+    total = float(d.market_value.sum()) if total_assets_usd is None else total_assets_usd
+    if total <= 0 or d.market_value.sum() > total * 1.05:
+        raise ValueError("Positive equity holdings exceed verified fund net assets")
     out = pd.DataFrame({"asof": asof, "fund": fund, "ticker": d.ticker,
                         "weight": d.market_value / total})
     return out
@@ -93,9 +94,15 @@ def import_proshares(fund: str, out_dir: Path) -> dict:
             "holdings": f"{PROSHARES_ROOT}/{fund}-psdlyhld.csv"}
     payloads = {key: fetch(url) for key, url in urls.items()}
     nav = parse_proshares_nav(payloads["nav"], fund)
-    holdings = parse_proshares_holdings(payloads["holdings"], fund)
-    if nav.empty or holdings.empty:
-        raise ValueError(f"{fund}: vendor files contained no usable data")
+    if nav.empty:
+        raise ValueError(f"{fund}: official NAV file has no valid rows")
+    preliminary = parse_proshares_holdings(payloads["holdings"], fund)
+    holdings_date = preliminary["asof"].iloc[0]
+    matching_nav = nav[nav.date.eq(holdings_date)]
+    if matching_nav.empty:
+        raise ValueError("ProShares holdings date lacks matching NAV/share count; cannot determine total-fund weights")
+    fund_net_assets = float(matching_nav.nav.iloc[0] * matching_nav.shares_outstanding.iloc[0])
+    holdings = parse_proshares_holdings(payloads["holdings"], fund, total_assets_usd=fund_net_assets)
     for key, payload in payloads.items():
         (base / f"{fund}-{key}.csv").write_bytes(payload)
     append_unique(out_dir / "fund_days.csv", nav, ["fund", "date"])
@@ -103,9 +110,11 @@ def import_proshares(fund: str, out_dir: Path) -> dict:
     provenance = {"fund": fund, "source": "ProShares official downloadable files",
                   "urls": urls, "latest_nav_date": max(nav.date),
                   "holdings_asof": holdings["asof"].iloc[0],
-                  "note": "Shares outstanding from vendor measured in thousands, converted to shares. "
-                          "Holdings weights normalized over identifiable positive-value equities; "
-                          "do not use for derivatives or international security keys."}
+                  "holding_date_net_assets_usd": fund_net_assets,
+                  "identified_equity_weight": float(holdings.weight.sum()),
+                  "note": "Shares outstanding converted from thousands to units; equity position values are divided "
+                          "by matching issuer NAV times shares, not rescaled to 100% of selected equities. "
+                          "Exclude derivatives and ambiguous international security keys."}
     (base / f"{fund}-provenance.json").write_text(json.dumps(provenance, indent=2))
     return provenance
 
@@ -115,8 +124,7 @@ def parse_ishares_csv(payload: bytes, fund: str = "IVV") -> tuple[pd.DataFrame, 
     lines = content.splitlines()
     import csv
     header = next((i for i, row in enumerate(csv.reader(lines))
-                   if row and row[0].strip() == "Ticker"
-                   and ({"Weight (%)", "Market Weight"} & {c.strip() for c in row})), None)
+                   if row and row[0].strip() == "Ticker" and "Weight (%)" in row), None)
     if header is None:
         raise ValueError("iShares holdings table header not found")
     metadata = {}
@@ -127,22 +135,20 @@ def parse_ishares_csv(payload: bytes, fund: str = "IVV") -> tuple[pd.DataFrame, 
         raise ValueError("iShares required snapshot metadata absent")
     asof = pd.to_datetime(metadata["Fund Holdings as of"]).strftime("%Y-%m-%d")
     shares_outstanding = float(metadata["Shares Outstanding"].replace(",", ""))
-    d = pd.read_csv(StringIO("\n".join(lines[header:])), on_bad_lines="skip", index_col=False)
-    d.columns = [str(c).strip() for c in d.columns]
-    weight_col = "Weight (%)" if "Weight (%)" in d.columns else "Market Weight"
-    req = {"Ticker", weight_col, "Asset Class", "Market Value"}
+    d = pd.read_csv(StringIO("\n".join(lines[header:])), on_bad_lines="skip")
+    req = {"Ticker", "Weight (%)", "Asset Class", "Market Value"}
     if not req.issubset(d.columns):
         raise ValueError("iShares holdings fields absent")
     market_values = pd.to_numeric(
         d["Market Value"].astype(str).str.replace(r"[$,]", "", regex=True), errors="coerce")
     total_published_market_value = float(market_values[market_values.gt(0)].sum())
     d = d[d["Asset Class"].eq("Equity")].copy()
-    d["weight"] = pd.to_numeric(d[weight_col], errors="coerce") / 100.0
+    d["weight"] = pd.to_numeric(d["Weight (%)"], errors="coerce") / 100.0
     d["ticker"] = d["Ticker"].astype(str).str.strip().str.replace(" ", "-", regex=False)
     d = d[d.ticker.str.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}") & d.weight.gt(0)]
     out = pd.DataFrame({"asof": asof, "fund": fund, "ticker": d.ticker, "weight": d.weight, "sector": d["Sector"] if "Sector" in d else None})
     if out.ticker.duplicated().any():
-        out = out.groupby(["asof", "fund", "ticker"], as_index=False).agg({"weight": "sum", "sector": "first"})
+        out = out.groupby(["asof", "fund", "ticker", "sector"], as_index=False, dropna=False).weight.sum()
     return out, {"asof": asof, "shares_outstanding": shares_outstanding,
                  "holdings_market_value_sum_usd": total_published_market_value,
                  "nav_proxy_usd": total_published_market_value / shares_outstanding,

@@ -1,0 +1,3 @@
+event_id,from_fund,to_fund,transfer_usd
+walmart_staples,SPY,XLP,50000
+semi_rotation,SPY,SOXX,50000

@@ -1,0 +1,59 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>ETF Growth vs Reallocation | Flow Pressure Lab</title><style>
+:root{color-scheme:dark;--bg:#0a111a;--panel:#121e2b;--line:#25384a;--soft:#889cac;--white:#eef4f8;--up:#58d2ad;--down:#ff9279;--gold:#e9ca78}
+*{box-sizing:border-box}body{font:14px/1.52 ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--white);margin:0}
+main{max-width:1270px;margin:0 auto;padding:48px 25px 80px}.eyebrow{font-size:11px;letter-spacing:2.7px;color:var(--up);font-weight:700;text-transform:uppercase}
+h1{font-size:clamp(31px,5vw,62px);line-height:1.07;letter-spacing:-2px;margin:12px 0 18px;font-weight:750}h2{font-size:21px;letter-spacing:-.5px;margin:0}
+.lead{max-width:930px;color:#a8bac9;font-size:17px;line-height:1.65}.muted{color:var(--soft)}a{color:#7ccef9}strong{font-weight:650}
+.badges{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 32px}.pill{border:1px solid var(--line);padding:7px 12px;border-radius:999px;font-size:12px;letter-spacing:.2px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:26px 0 36px}.metric{border:1px solid var(--line);background:var(--panel);padding:22px;border-radius:13px}
+.metric .val{font-size:28px;font-weight:700;letter-spacing:-.7px;margin:10px 0 6px}.metric small{color:var(--soft)}
+section{margin-top:30px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}.sec-head{padding:23px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.sec-body{padding:25px}.controls{display:flex;gap:8px;flex-wrap:wrap}button{cursor:pointer;border:1px solid #31495a;background:#162638;color:#c4d5e2;border-radius:8px;padding:8px 13px;font-weight:600}
+button.active{border-color:var(--up);background:#17372f;color:var(--up)}.table-scroller{overflow:auto}table{width:100%;border-collapse:collapse;min-width:750px}
+th{font-size:11px;text-align:right;color:#8096a8;padding:15px 18px;text-transform:uppercase;letter-spacing:1px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}td{padding:14px 18px;text-align:right;border-bottom:1px solid #20303d;font-variant-numeric:tabular-nums}tr:last-child td{border:0}
+.symbol{font-weight:800;font-size:16px;letter-spacing:.3px}.name{display:block;font-size:12px;color:var(--soft);font-weight:400}.up{color:var(--up)}.down{color:var(--down)}
+.barwrap{display:flex;align-items:center;gap:12px;justify-content:flex-end}.bartrack{width:110px;height:7px;background:#293745;border-radius:9px;overflow:hidden}.barfill{height:100%;border-radius:9px}
+.note{padding:17px 22px;background:#152938;border-left:3px solid var(--gold);margin:20px 0;color:#d3e2ec;line-height:1.65}.explain{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.explain div{padding:15px;background:#172635;border-radius:8px}
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:12px;color:var(--soft)}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.explain{grid-template-columns:1fr}}@media(max-width:490px){main{padding:29px 14px}.grid{grid-template-columns:1fr 1fr}.metric{padding:14px}.metric .val{font-size:22px}.sec-body{padding:15px}}
+</style></head><body><main>
+    <div class='eyebrow'>FLOW PRESSURE LAB / OBSERVED RECONCILIATION / 02</div>
+    <h1>Value up on the surface.<br><span style='color:var(--down)'>Relative weight down.</span></h1>
+    <p class='lead'>ETF holdings changes can be positive while growth-adjusted allocation changes are negative. This is the difference between absolute ownership and relative commitment.</p>
+    <div class='badges'><span class='pill'>AS OF 2026-11-03</span>
+      <span class='pill'>13 SELECTED NAMES ONLY</span><span class='pill'>NO PRICE / ADV / RETURN FORECAST</span></div>
+    <div class='grid'>
+      <div class='metric'><small>Selected securities</small><div class='val'>13</div><small>Nonrepresentative slice</small></div>
+      <div class='metric'><small>Sign reversals</small><div class='val'>5</div><small>Raw versus adjusted</small></div>
+      <div class='metric'><small>Raw increases, negative residuals</small><div class='val'>5</div><small>All identified reversals</small></div>
+      <div class='metric'><small>Growth component, selected</small><div class='val'>+$471.8M</div><small>Difference, not investor subscriptions</small></div>
+    </div>
+    <section><div class='sec-head'><div><h2>One security, three different measurements</h2>
+      <span class='muted'>Choose a subset to inspect the decomposition</span></div>
+      <div class='controls'><button class='active' id='attr-all'>All names</button><button id='attr-hidden'>Hidden reductions</button><button id='attr-positive'>Positive adjusted</button></div></div>
+      <div class='table-scroller'><table>
+        <thead><tr><th>Security</th><th>Raw holdings Δ</th><th>Beyond growth</th><th>Growth component</th></tr></thead>
+        <tbody id='attr-body'></tbody></table></div>
+      <div class='sec-body'><div class='note'>Arithmetic identity: raw holding value change = growth-adjusted residual + growth component. The residual is the provider's estimate, not a verified investor trade or net short. Growth-adjusted holdings changes can also reflect index reconstitution, corporate actions and estimation methods.</div></div>
+    </section>
+    <section><div class='sec-head'><h2>Research implications</h2></div>
+      <div class='sec-body'><div class='explain'>
+      <div><div class='eyebrow'>01 / Allocation effect</div><h2>ΔFund size ≠ manager preference</h2><p class='muted'>Separate the proportional share increase from relative reallocation.</p></div>
+      <div><div class='eyebrow'>02 / Counterparty</div><h2>Demand ≠ price impact</h2><p class='muted'>AP inventory, share issuance and discretionary sellers may absorb index exposure.</p></div>
+      <div><div class='eyebrow'>03 / Alpha test</div><h2>Ex ante surprise matters</h2><p class='muted'>Test predicted changes against returns after publication and after costs, not contemporaneous price moves.</p></div>
+      </div></div></section>
+    <footer>Source: <a href='https://tickerinside.com/api/v1/flows.json'>TickerInside</a>, issuer-derived observation extract dated November 3, 2026. <a href='https://tickerinside.com/legal/#history'>Provider history terms</a>. The sample is not comprehensive, contemporaneous stock liquidity is unavailable and no investment recommendation is implied.</footer>
+    </main><script>const attributionRows=[{"ticker": "GKOS", "name": "Glaukos", "net_value_usd": -487771647, "net_value_beyond_growth_usd": -493838010, "growth_component_usd": 6066363, "growth_masked_reduction": false}, {"ticker": "OKTA", "name": "Okta", "net_value_usd": -330914728, "net_value_beyond_growth_usd": -339885405, "growth_component_usd": 8970677, "growth_masked_reduction": false}, {"ticker": "NVDA", "name": "Nvidia", "net_value_usd": 93450943, "net_value_beyond_growth_usd": -34773390, "growth_component_usd": 128224333, "growth_masked_reduction": true}, {"ticker": "AAPL", "name": "Apple Inc.", "net_value_usd": 133686269, "net_value_beyond_growth_usd": -33544961, "growth_component_usd": 167231230, "growth_masked_reduction": true}, {"ticker": "MSFT", "name": "Microsoft", "net_value_usd": 99957627, "net_value_beyond_growth_usd": -25721669, "growth_component_usd": 125679296, "growth_masked_reduction": true}, {"ticker": "AMZN", "name": "Amazon", "net_value_usd": 29014978, "net_value_beyond_growth_usd": -17653783, "growth_component_usd": 46668761, "growth_masked_reduction": true}, {"ticker": "AVGO", "name": "Broadcom", "net_value_usd": 9979722, "net_value_beyond_growth_usd": -13182150, "growth_component_usd": 23161872, "growth_masked_reduction": true}, {"ticker": "GOOGL", "name": "Alphabet Class A", "net_value_usd": -13250530, "net_value_beyond_growth_usd": -11790341, "growth_component_usd": -1460189, "growth_masked_reduction": false}, {"ticker": "META", "name": "Meta Platforms", "net_value_usd": -60070069, "net_value_beyond_growth_usd": -10718368, "growth_component_usd": -49351701, "growth_masked_reduction": false}, {"ticker": "ETSY", "name": "Etsy", "net_value_usd": 5617574, "net_value_beyond_growth_usd": 1376484, "growth_component_usd": 4241090, "growth_masked_reduction": false}, {"ticker": "JXN", "name": "Jackson Financial", "net_value_usd": 7039253, "net_value_beyond_growth_usd": 3113771, "growth_component_usd": 3925482, "growth_masked_reduction": false}, {"ticker": "PANW", "name": "Palo Alto Networks", "net_value_usd": 21271514, "net_value_beyond_growth_usd": 12464765, "growth_component_usd": 8806749, "growth_masked_reduction": false}, {"ticker": "LOAR", "name": "Loar Holdings", "net_value_usd": 204455656, "net_value_beyond_growth_usd": 204824512, "growth_component_usd": -368856, "growth_masked_reduction": false}];
+    let show='all';
+    const cash=n=>(n>0?'+':n<0?'−':'')+'$'+(Math.abs(n)/1e6).toFixed(1)+'M';
+    const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const signed=n=>n>=0?'up':'down';
+    function redraw(){let rows=attributionRows.filter(r=>show==='all'||(show==='hidden'&&r.growth_masked_reduction)||(show==='positive'&&r.net_value_beyond_growth_usd>0));
+      const cols=['net_value_usd','net_value_beyond_growth_usd','growth_component_usd'];
+      document.getElementById('attr-body').innerHTML=rows.map(r=>'<tr><td><span class="symbol">'+safe(r.ticker)+'</span><span class="name">'+safe(r.name)+'</span></td>'+cols.map(col=>'<td class="'+signed(r[col])+'">'+cash(r[col])+'</td>').join('')+'</tr>').join('');
+      for(const name of ['all','hidden','positive'])document.getElementById('attr-'+name).classList.toggle('active',name===show);
+    }
+    for(const name of ['all','hidden','positive'])document.getElementById('attr-'+name).addEventListener('click',()=>{show=name;redraw()});
+    redraw();
+    </script></body></html>

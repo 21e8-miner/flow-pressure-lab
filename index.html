@@ -1,0 +1,1334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Flow Pressure Lab v0.7 — SUPA500 &amp; Cross-ETF Rotation Scanner</title>
+  <meta name="description" content="Interactive cross-ETF fund-rotation exposure scanner, Solactive Tier1 SUPA500 live NTR comparator, and Mike Green passive-aware strategy research lab.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07101d;
+      --bg-elev: #0d1a2c;
+      --bg-card: #102036;
+      --bg-input: #0a1525;
+      --border: #233954;
+      --border-strong: #345276;
+      --text: #e6eff9;
+      --text-muted: #9eb3c9;
+      --text-dim: #738aa3;
+      --brand: #54c1eb;
+      --brand-soft: rgba(84, 193, 235, 0.14);
+      --pos: #56d9a2;
+      --pos-soft: rgba(86, 217, 162, 0.14);
+      --neg: #f47676;
+      --neg-soft: rgba(244, 118, 118, 0.14);
+      --warn: #f0b85b;
+      --warn-soft: rgba(240, 184, 91, 0.14);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: radial-gradient(1200px 600px at 15% -10%, rgba(84, 193, 235, 0.11), transparent 60%),
+                  radial-gradient(900px 500px at 90% 0%, rgba(86, 217, 162, 0.08), transparent 55%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      accent-color: var(--brand);
+    }
+
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .shell {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 26px;
+    }
+
+    .brand-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--brand);
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--pos-soft);
+      border: 1px solid rgba(86, 217, 162, 0.35);
+      color: var(--pos);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--pos);
+      box-shadow: 0 0 8px var(--pos);
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+      text-decoration: none;
+    }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 22px;
+      margin-bottom: 28px;
+    }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; }
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+    }
+
+    .lead {
+      margin: 0 0 16px;
+      color: var(--text-muted);
+      font-size: 15.5px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: #152a45;
+      border-color: var(--brand);
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #041322;
+    }
+
+    .btn-primary:hover {
+      background: #73cef0;
+      border-color: #73cef0;
+      color: #041322;
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12.5px;
+    }
+
+    /* Index Spec Card */
+    .spec-card {
+      background: linear-gradient(160deg, rgba(16, 32, 54, 0.96), rgba(10, 22, 39, 0.96));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .spec-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--brand);
+      font-weight: 700;
+      margin: 0 0 4px;
+    }
+
+    .spec-name {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+      line-height: 1.3;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+      padding: 12px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .spec-k {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-dim);
+    }
+
+    .spec-v {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Equation callout */
+    .equation-box {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--brand);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .eq-formula {
+      font-family: var(--font-mono);
+      font-size: clamp(16px, 2.2vw, 21px);
+      font-weight: 700;
+      color: var(--brand);
+      letter-spacing: -0.01em;
+    }
+
+    .eq-note {
+      font-size: 13px;
+      color: var(--text-muted);
+      max-width: 600px;
+    }
+
+    /* Sections */
+    .section {
+      margin-bottom: 34px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 21px;
+      letter-spacing: -0.015em;
+    }
+
+    .section-sub {
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    /* Scanner controls */
+    .panel {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: end;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 780px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .amount-readout {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      color: var(--brand);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+    }
+
+    /* Fallback for older browsers without accent-color (per Modern Web Guidance) */
+    @supports not (accent-color: #54c1eb) {
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 8px;
+        border-radius: 4px;
+        background: linear-gradient(to right, var(--brand) var(--progress, 5%), #203c50 var(--progress, 5%));
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--brand);
+        margin-top: -4px;
+      }
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .pill-btn {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .pill-btn.active, .pill-btn:hover {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--text);
+    }
+
+    .basis-switch {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg-input);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    /* Visual cards */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .exp-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .exp-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .exp-ticker {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .exp-route {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 2px 7px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 5px;
+    }
+
+    .exp-num {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .exp-num.pos { color: var(--pos); }
+    .exp-num.neg { color: var(--neg); }
+
+    .bar-track {
+      height: 8px;
+      background: #1b3149;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--brand);
+      transition: width 0.2s ease;
+    }
+
+    .bar-fill.neg { background: var(--neg); }
+
+    .exp-meta {
+      font-size: 12px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Responsive table per Modern Web Guidance */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(460px, 75vh);
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-input);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    caption {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: #102238;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid rgba(35, 57, 84, 0.65);
+      white-space: nowrap;
+    }
+
+    th.num, td.num { text-align: right; font-family: var(--font-mono); }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--bg-input);
+      font-weight: 700;
+    }
+
+    tbody tr:hover td, tbody tr:hover th {
+      background: rgba(84, 193, 235, 0.06);
+    }
+
+    @container (width < 640px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr {
+        margin: 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        background: #12243b;
+        border-bottom: 1px solid var(--border);
+      }
+      td {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        white-space: normal;
+      }
+      td::before {
+        content: attr(data-label);
+        color: var(--text-dim);
+        font-family: var(--font-sans);
+        font-size: 12px;
+      }
+    }
+
+    /* Custom scenario form */
+    .custom-form {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      align-items: end;
+    }
+
+    @media (max-width: 820px) {
+      .custom-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .field label {
+      display: block;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    /* Clues / 4-card grid */
+    .insights-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+    }
+
+    .insight-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+
+    .insight-kicker {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--brand);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .insight-card h3 {
+      margin: 0 0 8px;
+      font-size: 15.5px;
+    }
+
+    .insight-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    /* SUPA Comparator */
+    .comp-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 740px) {
+      .comp-grid { grid-template-columns: 1fr; }
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 112px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      resize: vertical;
+    }
+
+    .status-banner {
+      padding: 12px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+    }
+
+    .status-banner.error {
+      background: var(--neg-soft);
+      border-color: rgba(244, 118, 118, 0.45);
+      color: #ffd0d0;
+    }
+
+    .status-banner.ok {
+      background: var(--pos-soft);
+      border-color: rgba(86, 217, 162, 0.4);
+      color: #d6faeb;
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .kpi {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+
+    /* Hypotheses & Archive links */
+    .hyp-list {
+      display: grid;
+      gap: 10px;
+      counter-reset: hyp;
+    }
+
+    .hyp-item {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 16px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .hyp-item strong { color: var(--text); }
+
+    .archive-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .archive-link {
+      display: block;
+      padding: 12px 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .archive-link span {
+      display: block;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      font-weight: 400;
+      margin-top: 3px;
+    }
+
+    .archive-link:hover {
+      border-color: var(--brand);
+      background: var(--bg-card);
+      text-decoration: none;
+    }
+
+    .footer {
+      margin-top: 38px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-dim);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-tag">
+        <span>Flow Pressure Lab v0.7</span>
+        <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live Index Since Dec 2, 2026</span>
+      </div>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#scanner">Rotation Scanner</a>
+        <a href="#clues">Strategy Clues</a>
+        <a href="#comparator">SUPA500 Comparator</a>
+        <a href="#hypotheses">Falsification Plan</a>
+        <a href="#archive">v0.1–v0.7 Reports</a>
+        <a href="https://github.com/21e8-miner/flow-pressure-lab" target="_blank" rel="noopener">GitHub Repo</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div>
+        <h1>Mike Green's Strategy: Cross-ETF Rotation &amp; SUPA500 Live Index Lab</h1>
+        <p class="lead">
+          Tier1's passive-aware strategy is no longer just an SEC filing or private backtest. Solactive began live calculation of <strong>.SUPA500N</strong> on December 2, 2026, shifting research from estimating absolute ETF inflows to modeling <strong>capital substitution across competing fund structures</strong>.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://www.solactive.com/index/DE000SL0WXW4/" target="_blank" rel="noopener">Open Official SUPA500 Index ↗</a>
+          <a class="btn" href="https://www.yesigiveafig.com/p/old-dog-new-tricks" target="_blank" rel="noopener">Green's Dec 6 Disclosure ↗</a>
+          <a class="btn" href="https://www.sec.gov/Archives/edgar/data/890540/000139834426020391/fp0101806-1_485apos.htm" target="_blank" rel="noopener">SEC BOGL/BGLH Filing ↗</a>
+          <a class="btn" href="output/v07_rotation_report.html">Minimal v0.7 Report</a>
+        </div>
+      </div>
+
+      <aside class="spec-card" aria-label="SUPA500 Index Specifications">
+        <div>
+          <div class="spec-title">Independently Calculated Live Benchmark</div>
+          <p class="spec-name">Solactive Tier1 US Large Cap Passive Aware Index NTR</p>
+        </div>
+        <div class="spec-grid">
+          <div><div class="spec-k">RIC</div><div class="spec-v">.SUPA500N</div></div>
+          <div><div class="spec-k">ISIN</div><div class="spec-v">DE000SL0WXW4</div></div>
+          <div><div class="spec-k">Live Start</div><div class="spec-v">2026-12-02</div></div>
+          <div><div class="spec-k">Return / CCY</div><div class="spec-v">NTR · USD</div></div>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);">
+          Solactive explicitly cites <strong>modeled passive ownership</strong>, <strong>expected flow impact</strong>, diversification requirements, and risk controls. Public constituent weights and daily level series are not yet exposed; no index stats are fabricated here.
+        </div>
+      </aside>
+    </section>
+
+    <div class="equation-box" role="region" aria-label="Cross-ETF Rotation Equation">
+      <div class="eq-formula">&Delta;D<sub>i</sub> = T &middot; (w<sub>i,dest</sub> &minus; w<sub>i,source</sub>)</div>
+      <div class="eq-note">
+        <strong>Stock-level exposure change from fund-to-fund reallocation</strong> (before execution or market impact). Avoids counting a liquidation and reinvestment as two independent dollars of new capital. Multi-event sum: <code>&Delta;D<sub>i</sub> = &Sigma;<sub>j</sub> T<sub>j</sub> (w<sub>i,dest,j</sub> &minus; w<sub>i,source,j</sub>)</code>.
+      </div>
+    </div>
+
+    <!-- Interactive Cross-ETF Rotation Scanner -->
+    <section class="section" id="scanner">
+      <div class="section-head">
+        <h2>Interactive Cross-ETF Rotation Scanner</h2>
+        <span class="section-sub">Sourced Dec 16, 2026 holdings (SSGA SPY/XLP &amp; Schwab SPY/SOXX) · Hypothetical exposure arithmetic</span>
+      </div>
+
+      <div class="panel">
+        <div class="controls-grid">
+          <div>
+            <div class="control-label">
+              <label for="transfer-range">Hypothetical Transfer Amount (<em>T</em>) per Event</label>
+              <span id="transfer-readout" class="amount-readout">$50,000</span>
+            </div>
+            <input id="transfer-range" type="range" min="10000" max="1000000" step="5000" value="50000">
+            <div class="preset-row" role="group" aria-label="Transfer presets">
+              <button type="button" class="pill-btn active" data-preset="50000">$50,000</button>
+              <button type="button" class="pill-btn" data-preset="100000">$100,000</button>
+              <button type="button" class="pill-btn" data-preset="250000">$250,000</button>
+              <button type="button" class="pill-btn" data-preset="500000">$500,000</button>
+              <button type="button" class="pill-btn" data-preset="1000000">$1,000,000</button>
+            </div>
+          </div>
+
+          <div class="basis-switch">
+            <span style="font-size:13px;font-weight:600;">Holdings Weight Basis</span>
+            <div class="seg-group" role="group" aria-label="Weight basis">
+              <button type="button" class="seg-btn active" id="basis-reported">Dec 16, 2026 Reported</button>
+              <button type="button" class="seg-btn" id="basis-interview">Interview Illustrative</button>
+            </div>
+            <div id="basis-note" style="font-size:12px;color:var(--text-dim);">
+              SSGA &amp; Schwab reported weights as of 2026-12-16 (WMT 0.88% &rarr; 11.07%; MU 1.50% &rarr; 8.05%; NVDA 4.95% &rarr; 5.84%).
+            </div>
+          </div>
+        </div>
+
+        <div id="exposure-cards" class="cards-grid" aria-live="polite"></div>
+
+        <div tabindex="0" role="region" aria-labelledby="scanner-table-caption" class="table-wrapper">
+          <table>
+            <caption id="scanner-table-caption">Cross-ETF rotation exposure table — sorted by absolute modeled exposure change</caption>
+            <thead>
+              <tr>
+                <th scope="col">Stock</th>
+                <th scope="col">Rotation Pair</th>
+                <th scope="col" class="num">Source Weight</th>
+                <th scope="col" class="num">Dest Weight</th>
+                <th scope="col" class="num">&Delta;Weight</th>
+                <th scope="col" class="num">Exposure Change (&Delta;D)</th>
+                <th scope="col">Snapshot / Basis</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody id="scanner-tbody"></tbody>
+          </table>
+        </div>
+
+        <form id="custom-form" class="custom-form" aria-label="Add custom rotation scenario">
+          <div class="field">
+            <label for="in-ticker">Ticker</label>
+            <input id="in-ticker" type="text" placeholder="AVGO" maxlength="10" required>
+          </div>
+          <div class="field">
+            <label for="in-from">Source ETF</label>
+            <input id="in-from" type="text" placeholder="SPY" value="SPY" maxlength="10" required>
+          </div>
+          <div class="field">
+            <label for="in-to">Dest ETF</label>
+            <input id="in-to" type="text" placeholder="SOXX" value="SOXX" maxlength="10" required>
+          </div>
+          <div class="field">
+            <label for="in-wfrom">Source Wt (%)</label>
+            <input id="in-wfrom" type="number" step="0.01" min="0" max="100" placeholder="1.80" required>
+          </div>
+          <div class="field">
+            <label for="in-wto">Dest Wt (%)</label>
+            <input id="in-wto" type="number" step="0.01" min="0" max="100" placeholder="7.50" required>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="submit" class="btn btn-primary btn-sm" style="flex:1;justify-content:center;">+ Add Pair</button>
+          </div>
+        </form>
+
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;">
+          <div style="font-size:12px;color:var(--text-dim);">
+            <strong>Asymmetry Highlight:</strong> On Dec 16 reported weights, Micron's modeled benefit from a SPY &rarr; SOXX rotation is <strong id="mu-nvda-ratio" style="color:var(--pos);">7.36&times;</strong> Nvidia's (+$3,275 vs +$445 per $50k).
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="btn-reset" class="btn btn-sm">Reset Scenarios</button>
+            <button type="button" id="btn-csv" class="btn btn-sm">Download CSV</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Key Strategic Clues -->
+    <section class="section" id="clues">
+      <div class="section-head">
+        <h2>Key Clues From the Interview &amp; Index Launch</h2>
+        <span class="section-sub">Julia La Roche interview (02:26–15:31) &amp; Solactive methodology notes</span>
+      </div>
+      <div class="insights-grid">
+        <article class="insight-card">
+          <div class="insight-kicker">1 · Cross-Fund Asymmetry (05:27–08:49)</div>
+          <h3>Substitution Beats Aggregate Inflows</h3>
+          <p>A stock with strong fundamentals and ongoing broad-index ownership can still face weakening marginal demand if capital shifts into narrower ETFs that give it lower weight—while under-discussed names heavily overweighted in destination funds receive disproportionate pressure.</p>
+        </article>
+        <article class="insight-card">
+          <div class="insight-kicker">2 · Two-Sided Demand Support</div>
+          <h3>The Walmart Regime Hypothesis</h3>
+          <p>Broad-market inflows increase WMT ownership (0.88% in SPY), while defensive rotations into consumer staples (11.07% in XLP) also boost it. Worth testing as a regime-mix effect—though reversing either flow can unwind support.</p>
+        </article>
+        <article class="insight-card">
+          <div class="insight-kicker">3 · Computational Architecture (04:12–08:49)</div>
+          <h3>~45 min &rarr; 0.1s Across 3,500–4,000 ETFs</h3>
+          <p>That speedup points to a precomputed, reusable fund-to-security exposure matrix paired with fast flow and liquidity-impact algebra. Exact Tier1 equations remain undisclosed; fluid-dynamics language is an analogy.</p>
+        </article>
+        <article class="insight-card">
+          <div class="insight-kicker">4 · Size Tilt &amp; Factor Controls</div>
+          <h3>Size Matters Independently of Momentum</h3>
+          <p>Green claims SUPA500 deliberately favors larger companies while other conventional factor exposures are not stable or material. Standard factor-neutralization could inadvertently strip out the mechanism being tested.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Live SUPA500 NTR Comparator -->
+    <section class="section" id="comparator">
+      <div class="section-head">
+        <h2>SUPA500 Live-Only NTR Comparator (Client-Side)</h2>
+        <span class="section-sub">Mirrors <code>flowlab/supa.py</code> guardrails: post-Dec 2, 2026 only · No imputation · TE requires &ge; 20 daily pairs</span>
+      </div>
+      <div class="panel">
+        <p style="margin:0 0 14px;font-size:13.5px;color:var(--text-muted);">
+          Paste independently obtained daily <strong>net-total-return</strong> CSV series (<code>date,ntr_level</code>) for <strong>.SUPA500N</strong> and a matched NTR benchmark. All computation runs locally in your browser. Pre-<code>2026-12-02</code> backtest rows are automatically excluded.
+        </p>
+        <div class="comp-grid">
+          <div>
+            <label for="csv-index" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">SUPA500 NTR CSV (<code>date,ntr_level</code>)</label>
+            <textarea id="csv-index" placeholder="date,ntr_level&#10;2026-12-02,1000.00&#10;2026-12-03,1004.20&#10;..."></textarea>
+          </div>
+          <div>
+            <label for="csv-bench" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Matched NTR Benchmark CSV (<code>date,ntr_level</code>)</label>
+            <textarea id="csv-bench" placeholder="date,ntr_level&#10;2026-12-02,1000.00&#10;2026-12-03,1002.10&#10;..."></textarea>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <button type="button" id="btn-compare" class="btn btn-primary btn-sm">Run Live-Only Comparison</button>
+          <button type="button" id="btn-clear-comp" class="btn btn-sm">Clear</button>
+          <span style="font-size:12px;color:var(--text-dim);">CLI equivalent: <code>python -m flowlab.cli supa-compare --index-levels ... --benchmark-levels ...</code></span>
+        </div>
+        <div id="comp-output" class="status-banner" aria-live="polite">
+          No live SUPA500 daily level series is pre-loaded. Paste verified NTR CSVs above to evaluate live post-Dec 2, 2026 active performance.
+        </div>
+      </div>
+    </section>
+
+    <!-- Research Hypotheses -->
+    <section class="section" id="hypotheses">
+      <div class="section-head">
+        <h2>Testable Research Hypotheses &amp; Falsification Plan</h2>
+        <span class="section-sub">82 automated tests passing in v0.7 · Prior v0.1–v0.6 evidence intact</span>
+      </div>
+      <div class="hyp-list">
+        <div class="hyp-item"><strong>1. Rotation differential:</strong> Does cross-ETF net exposure change predict subsequent residual stock returns better than creation-rate EWMA, momentum, size, and sector membership using strictly point-in-time dated holdings?</div>
+        <div class="hyp-item"><strong>2. Two-sided ownership support:</strong> Does a stock with positive marginal exposure across both broad-index inflows and defensive rotation regimes (e.g., WMT) exhibit asymmetric downside cushioning without look-ahead regime labels?</div>
+        <div class="hyp-item"><strong>3. Flow &times; float / liquidity:</strong> Does predicted exposure scaled by dollar ADV and volatility add explanatory power beyond turnover, free float, and market cap once execution fraction is calibrated?</div>
+        <div class="hyp-item"><strong>4. Tier1 target comparison:</strong> Once contemporaneous SUPA500 constituent weights are published and archived, compare observed active weights against modeled rotation scores to surface omitted predictors.</div>
+        <div class="hyp-item"><strong>5. Live out-of-sample record:</strong> Evaluate <code>.SUPA500N</code> strictly post-December 2, 2026 against a matched net-total-return benchmark, separated from back-calculated history and survivorship revisions.</div>
+      </div>
+    </section>
+
+    <!-- Archive of all dashboards -->
+    <section class="section" id="archive">
+      <div class="section-head">
+        <h2>Archived Dashboards &amp; Sourced Datasets</h2>
+        <span class="section-sub">Directly browsable from this repository</span>
+      </div>
+      <div class="archive-grid">
+        <a class="archive-link" href="output/v07_rotation_report.html">v0.7 Rotation Dashboard<span>Minimal self-contained Dec 16 report</span></a>
+        <a class="archive-link" href="output/rotation_exposure.csv">v0.7 Sourced Rotation CSV<span>Machine-readable exposure arithmetic</span></a>
+        <a class="archive-link" href="output/v06_tier1_filing_flow.html">v0.6 Tier1 Filing &amp; Flow Test<span>BOGL/BGLH filing &amp; lagged proxy test</span></a>
+        <a class="archive-link" href="output/v04_evidence_dashboard.html">v0.4 Empirical Evidence Dashboard<span>Point-in-time alpha &amp; readiness audit</span></a>
+        <a class="archive-link" href="output/tier1_forensic_v03.html">v0.3 Forensic Reverse-Engineering<span>Structural flow &amp; fund-of-funds model</span></a>
+        <a class="archive-link" href="output/flow_decomposition_v02.html">v0.2 Flow Decomposition<span>Creation/redemption attribution</span></a>
+        <a class="archive-link" href="output/observed_flow_dashboard.html">v0.1 Observed Flow Prototype<span>Initial live vendor adapter output</span></a>
+        <a class="archive-link" href="https://github.com/21e8-miner/flow-pressure-lab/blob/main/docs/V07_SUPA_AND_ROTATION.md" target="_blank" rel="noopener">v0.7 Methodology &amp; Sources (MD)<span>Full documentation &amp; CLI instructions</span></a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>
+        <strong>Research-only disclaimer:</strong> Independent public replication; no affiliation with Tier1 or Solactive. Exposure figures are hypothetical arithmetic using dated Dec 16, 2026 holdings, not observed fund transfers, executed trades, or return forecasts.
+      </div>
+      <div>
+        Flow Pressure Lab v0.7 · <a href="https://github.com/21e8-miner/flow-pressure-lab" target="_blank" rel="noopener">github.com/21e8-miner/flow-pressure-lab</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const BASE_REPORTED = [
+      { id: "walmart_staples", ticker: "WMT", from: "SPY", to: "XLP", wFrom: 0.0088, wTo: 0.1107, asof: "2026-12-16 (SSGA/Schwab)", custom: false },
+      { id: "semi_rotation_mu", ticker: "MU", from: "SPY", to: "SOXX", wFrom: 0.0150, wTo: 0.0805, asof: "2026-12-16 (Schwab)", custom: false },
+      { id: "semi_rotation_nvda", ticker: "NVDA", from: "SPY", to: "SOXX", wFrom: 0.0495, wTo: 0.0584, asof: "2026-12-16 (SSGA/Schwab)", custom: false }
+    ];
+
+    const BASE_INTERVIEW = [
+      { id: "walmart_interview", ticker: "WMT", from: "Broad", to: "Staples", wFrom: 0.0100, wTo: 0.1600, asof: "Interview illustrative (~1% → 16%)", custom: false },
+      { id: "semi_rotation_mu", ticker: "MU", from: "SPY", to: "SOXX", wFrom: 0.0150, wTo: 0.0805, asof: "2026-12-16 (Schwab)", custom: false },
+      { id: "semi_rotation_nvda", ticker: "NVDA", from: "SPY", to: "SOXX", wFrom: 0.0495, wTo: 0.0584, asof: "2026-12-16 (SSGA/Schwab)", custom: false }
+    ];
+
+    let basis = "reported";
+    let customRows = [];
+
+    const rangeEl = document.getElementById("transfer-range");
+    const readoutEl = document.getElementById("transfer-readout");
+    const cardsEl = document.getElementById("exposure-cards");
+    const tbodyEl = document.getElementById("scanner-tbody");
+    const basisNoteEl = document.getElementById("basis-note");
+    const ratioEl = document.getElementById("mu-nvda-ratio");
+
+    const fmtUSD = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+    const fmtPct = (v) => (v * 100).toFixed(2) + "%";
+    const fmtDeltaPct = (v) => (v >= 0 ? "+" : "−") + (Math.abs(v) * 100).toFixed(2) + " pp";
+
+    function activeRows() {
+      const base = basis === "reported" ? BASE_REPORTED : BASE_INTERVIEW;
+      return [...base, ...customRows];
+    }
+
+    function updateRangeFallback() {
+      if (!CSS.supports("accent-color", "auto")) {
+        const min = Number(rangeEl.min), max = Number(rangeEl.max), val = Number(rangeEl.value);
+        const pct = ((val - min) / (max - min)) * 100;
+        rangeEl.style.setProperty("--progress", pct + "%");
+      }
+    }
+
+    function renderScanner() {
+      const T = Number(rangeEl.value);
+      readoutEl.textContent = T.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+      updateRangeFallback();
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.preset) === T);
+      });
+
+      const rows = activeRows().map((r) => {
+        const dw = r.wTo - r.wFrom;
+        return { ...r, dw, deltaUsd: T * dw };
+      }).sort((a, b) => Math.abs(b.deltaUsd) - Math.abs(a.deltaUsd));
+
+      const maxAbs = Math.max(1, ...rows.map((r) => Math.abs(r.deltaUsd)));
+
+      // Render cards
+      cardsEl.replaceChildren();
+      for (const r of rows) {
+        const card = document.createElement("article");
+        card.className = "exp-card";
+
+        const top = document.createElement("div");
+        top.className = "exp-top";
+        const tick = document.createElement("span");
+        tick.className = "exp-ticker";
+        tick.textContent = r.ticker;
+        const route = document.createElement("span");
+        route.className = "exp-route";
+        route.textContent = `${r.from} → ${r.to}`;
+        top.append(tick, route);
+
+        const num = document.createElement("div");
+        num.className = `exp-num ${r.deltaUsd >= 0 ? "pos" : "neg"}`;
+        num.textContent = fmtUSD(r.deltaUsd);
+
+        const track = document.createElement("div");
+        track.className = "bar-track";
+        const fill = document.createElement("div");
+        fill.className = `bar-fill ${r.deltaUsd < 0 ? "neg" : ""}`;
+        fill.style.width = `${Math.max(2, (Math.abs(r.deltaUsd) / maxAbs) * 100)}%`;
+        track.append(fill);
+
+        const meta = document.createElement("div");
+        meta.className = "exp-meta";
+        meta.innerHTML = `<span>${fmtPct(r.wFrom)} &rarr; ${fmtPct(r.wTo)} (${fmtDeltaPct(r.dw)})</span><span>${r.asof}</span>`;
+
+        card.append(top, num, track, meta);
+        cardsEl.append(card);
+      }
+
+      // Render table
+      tbodyEl.replaceChildren();
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+
+        const th = document.createElement("th");
+        th.scope = "row";
+        th.textContent = r.ticker;
+        tr.append(th);
+
+        const addTd = (label, text, cls = "") => {
+          const td = document.createElement("td");
+          td.dataset.label = label;
+          if (cls) td.className = cls;
+          td.textContent = text;
+          return td;
+        };
+
+        tr.append(
+          addTd("Rotation Pair", `${r.from} → ${r.to}`),
+          addTd("Source Weight", fmtPct(r.wFrom), "num"),
+          addTd("Dest Weight", fmtPct(r.wTo), "num"),
+          addTd("ΔWeight", fmtDeltaPct(r.dw), "num"),
+          addTd("Exposure Change", fmtUSD(r.deltaUsd), `num`),
+          addTd("Snapshot / Basis", r.asof)
+        );
+        tr.children[5].style.color = r.deltaUsd >= 0 ? "var(--pos)" : "var(--neg)";
+        tr.children[5].style.fontWeight = "700";
+
+        const actTd = document.createElement("td");
+        actTd.dataset.label = "Action";
+        if (r.custom) {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "btn btn-sm";
+          del.textContent = "Remove";
+          del.addEventListener("click", () => {
+            customRows = customRows.filter((x) => x.id !== r.id);
+            renderScanner();
+          });
+          actTd.append(del);
+        } else {
+          actTd.textContent = "Sourced";
+          actTd.style.color = "var(--text-dim)";
+          actTd.style.fontSize = "12px";
+        }
+        tr.append(actTd);
+        tbodyEl.append(tr);
+      }
+
+      const mu = rows.find((r) => r.ticker === "MU");
+      const nvda = rows.find((r) => r.ticker === "NVDA");
+      if (mu && nvda && nvda.dw !== 0) {
+        ratioEl.textContent = `${(mu.dw / nvda.dw).toFixed(2)}×`;
+      }
+    }
+
+    rangeEl.addEventListener("input", renderScanner);
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        rangeEl.value = btn.dataset.preset;
+        renderScanner();
+      });
+    });
+
+    document.getElementById("basis-reported").addEventListener("click", (e) => {
+      basis = "reported";
+      e.currentTarget.classList.add("active");
+      document.getElementById("basis-interview").classList.remove("active");
+      basisNoteEl.textContent = "SSGA & Schwab reported weights as of 2026-12-16 (WMT 0.88% → 11.07%; MU 1.50% → 8.05%; NVDA 4.95% → 5.84%).";
+      renderScanner();
+    });
+
+    document.getElementById("basis-interview").addEventListener("click", (e) => {
+      basis = "interview";
+      e.currentTarget.classList.add("active");
+      document.getElementById("basis-reported").classList.remove("active");
+      basisNoteEl.textContent = "Green's illustrative interview WMT assumption (~1% → 16%, +$7,500 per $50k) alongside Dec 16 SOXX weights. Shows why dated holdings matter.";
+      renderScanner();
+    });
+
+    document.getElementById("custom-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ticker = document.getElementById("in-ticker").value.trim().toUpperCase();
+      const from = document.getElementById("in-from").value.trim().toUpperCase();
+      const to = document.getElementById("in-to").value.trim().toUpperCase();
+      const wFrom = Number(document.getElementById("in-wfrom").value) / 100;
+      const wTo = Number(document.getElementById("in-wto").value) / 100;
+      if (!ticker || !from || !to || Number.isNaN(wFrom) || Number.isNaN(wTo)) return;
+      customRows.push({
+        id: "custom_" + Date.now(),
+        ticker,
+        from,
+        to,
+        wFrom,
+        wTo,
+        asof: "User custom scenario",
+        custom: true
+      });
+      document.getElementById("in-ticker").value = "";
+      document.getElementById("in-wfrom").value = "";
+      document.getElementById("in-wto").value = "";
+      renderScanner();
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      customRows = [];
+      basis = "reported";
+      rangeEl.value = "50000";
+      document.getElementById("basis-reported").classList.add("active");
+      document.getElementById("basis-interview").classList.remove("active");
+      renderScanner();
+    });
+
+    document.getElementById("btn-csv").addEventListener("click", () => {
+      const T = Number(rangeEl.value);
+      const header = "ticker,from_fund,to_fund,transfer_usd,from_weight,to_weight,delta_weight,exposure_delta_usd,basis\n";
+      const lines = activeRows().map((r) => {
+        const dw = r.wTo - r.wFrom;
+        return [r.ticker, r.from, r.to, T.toFixed(2), r.wFrom.toFixed(6), r.wTo.toFixed(6), dw.toFixed(6), (T * dw).toFixed(2), `"${r.asof}"`].join(",");
+      }).join("\n");
+      const blob = new Blob([header + lines + "\n"], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `flow_pressure_rotation_T${T}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // SUPA500 Live-Only NTR Comparator (mirrors flowlab/supa.py)
+    const LIVE_START = "2026-12-02";
+
+    function parseNtrCsv(raw, label) {
+      const lines = raw.trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (lines.length < 2) throw new Error(`${label}: provide a header (date,ntr_level) and at least 2 rows.`);
+      const cols = lines[0].split(",").map((c) => c.trim().toLowerCase());
+      const dIdx = cols.indexOf("date");
+      const vIdx = cols.indexOf("ntr_level");
+      if (dIdx === -1 || vIdx === -1) throw new Error(`${label}: CSV must include columns date,ntr_level.`);
+      const map = new Map();
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(",").map((p) => p.trim());
+        const d = parts[dIdx];
+        const v = Number(parts[vIdx]);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(v) || v <= 0) {
+          throw new Error(`${label}: invalid date or non-positive ntr_level on line ${i + 1}.`);
+        }
+        if (map.has(d)) throw new Error(`${label}: duplicate date ${d}.`);
+        map.set(d, v);
+      }
+      return map;
+    }
+
+    document.getElementById("btn-compare").addEventListener("click", () => {
+      const out = document.getElementById("comp-output");
+      try {
+        const idxMap = parseNtrCsv(document.getElementById("csv-index").value, "SUPA500 NTR");
+        const bmkMap = parseNtrCsv(document.getElementById("csv-bench").value, "Benchmark NTR");
+
+        const idxLive = [...idxMap.keys()].filter((d) => d >= LIVE_START).sort();
+        const bmkLive = [...bmkMap.keys()].filter((d) => d >= LIVE_START).sort();
+
+        if (idxLive.length !== bmkLive.length || idxLive.some((d, i) => d !== bmkLive[i])) {
+          throw new Error("Live index and benchmark calendars do not match; no missing days are imputed.");
+        }
+        if (idxLive.length < 2) {
+          throw new Error("Need at least two overlapping live observation dates from 2026-12-02 onward.");
+        }
+
+        const activeRets = [];
+        for (let i = 1; i < idxLive.length; i++) {
+          const prev = new Date(idxLive[i - 1] + "T00:00:00Z");
+          const curr = new Date(idxLive[i] + "T00:00:00Z");
+          const gapDays = (curr - prev) / 86400000;
+          if (gapDays > 4) throw new Error(`Missing trading sessions or gap > 4 days between ${idxLive[i - 1]} and ${idxLive[i]}.`);
+          const rIdx = idxMap.get(idxLive[i]) / idxMap.get(idxLive[i - 1]) - 1;
+          const rBmk = bmkMap.get(idxLive[i]) / bmkMap.get(idxLive[i - 1]) - 1;
+          activeRets.push(rIdx - rBmk);
+        }
+
+        const idxCum = idxMap.get(idxLive[idxLive.length - 1]) / idxMap.get(idxLive[0]) - 1;
+        const bmkCum = bmkMap.get(idxLive[idxLive.length - 1]) / bmkMap.get(idxLive[0]) - 1;
+        const relCompound = (1 + idxCum) / (1 + bmkCum) - 1;
+
+        let teText = "Withheld (< 20 daily pairs)";
+        if (activeRets.length >= 20) {
+          const mean = activeRets.reduce((a, b) => a + b, 0) / activeRets.length;
+          const variance = activeRets.reduce((a, b) => a + (b - mean) ** 2, 0) / (activeRets.length - 1);
+          teText = (Math.sqrt(variance) * Math.sqrt(252) * 100).toFixed(2) + "%";
+        }
+
+        out.className = "status-banner ok";
+        out.innerHTML = `
+          <div><strong>Live-only comparison verified (${idxLive[0]} &rarr; ${idxLive[idxLive.length - 1]})</strong> · No attribution or alpha causality inferred.</div>
+          <div class="kpi-strip">
+            <div class="kpi"><div class="spec-k">Live Return Pairs</div><div class="spec-v">${activeRets.length}</div></div>
+            <div class="kpi"><div class="spec-k">SUPA500 Cum. NTR</div><div class="spec-v">${(idxCum * 100).toFixed(2)}%</div></div>
+            <div class="kpi"><div class="spec-k">Benchmark Cum. NTR</div><div class="spec-v">${(bmkCum * 100).toFixed(2)}%</div></div>
+            <div class="kpi"><div class="spec-k">Relative Compound</div><div class="spec-v">${(relCompound * 100).toFixed(2)}%</div></div>
+            <div class="kpi"><div class="spec-k">Ann. Tracking Error</div><div class="spec-v">${teText}</div></div>
+          </div>`;
+      } catch (err) {
+        out.className = "status-banner error";
+        out.textContent = err.message;
+      }
+    });
+
+    document.getElementById("btn-clear-comp").addEventListener("click", () => {
+      document.getElementById("csv-index").value = "";
+      document.getElementById("csv-bench").value = "";
+      const out = document.getElementById("comp-output");
+      out.className = "status-banner";
+      out.textContent = "No live SUPA500 daily level series is pre-loaded. Paste verified NTR CSVs above to evaluate live post-Dec 2, 2026 active performance.";
+    });
+
+    renderScanner();
+  </script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Data provenance, access, rights and failure conditions
 
-Prepared 2026-11-06. Actual sample date **2026-11-03**. All live vendor adapters use User-Agent `OpenAI File Downloader, XaiImageApiFetch/1.0`.
+Prepared 2026-11-06; updated 2026-11-07. Actual sample date **2026-11-03**. All live vendor adapters use User-Agent `OpenAI File Downloader, XaiImageApiFetch/1.0`.
 
 | Data | URL | Authority and cadence | Use in lab | Caveat |
 |---|---|---|---|---|
@@ -33,3 +33,19 @@ https://tickerinside.com/legal/#history allows individual per-request use with a
 ## Scope of data NOT in package
 
 There is no observed live stock-dollar ADV series, no 20-year fund-holdings archive, no daily 4,000-fund flow predictions, no paid tick quotes, no borrow or corporate supply history, no actual execution orders, and no audited performance. Missing fields must remain missing. A unit test's synthetic data is not evidence of a market fact.
+
+## November 2026 regulatory clarification
+
+SEC announcement April 16, 2025 postponed enhanced Form N-PORT monthly public-disclosure implementation to 2027/2028. On February 18, 2026 the Commission proposed (but did not finally adopt within sources reviewed here) further amendments to restore quarterly public holdings disclosure. The N-PORT bulk portal currently lists public datasets from October 2019 to September 2026, released quarterly. Do not equate a report **holdings period** with the date the filing was publicly available.
+
+- https://www.sec.gov/newsroom/press-releases/2025-64
+- https://www.sec.gov/newsroom/press-releases/2026-19-sec-proposes-amendments-reduce-burdens-reporting-fund-portfolio-holdings
+- https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets
+
+## v0.4 additional sources
+
+- Official SEC XBRL CompanyFacts: https://www.sec.gov/search-filings/edgar-application-programming-interfaces. `sec-shares` fetches a **user-specified CIK** with the requested user agent, or parses a provided JSON. Issued/sold shares cannot be inferred directly from net outstanding-share changes.
+- Nasdaq published open short interest: https://nasdaqtrader.com/Trader.aspx?id=ShortInterest. This is semi-monthly public position data with a *dissemination* date, not daily short-sale volume. `build-alpha-panel --short-interest-csv` requires the published positions and release dates.
+- Peer-reviewed RFS evidence on issuer absorption: https://doi.org/10.1093/rfs/hhag032 . Relevant to hypothesis selection, not a daily SEC issuance timing estimate.
+- Working paper on short-side asymmetry: https://ssrn.com/abstract=6814061 . Optional tested interaction only; no claims of observed covering.
+- New historical-price requirements: `total_return_close` and `market_cap_usd` observed on each **original signal date**, from a properly licensed market data source. Neither field is derived by backfilling current market capitalization, and unadjusted closing prices do not stand in for total return prices.

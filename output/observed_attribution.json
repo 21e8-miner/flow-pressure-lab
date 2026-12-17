@@ -1,0 +1,13 @@
+{
+  "observation_date": "2026-11-03",
+  "rows": 13,
+  "raw_vs_relative_sign_reversals": 5,
+  "raw_increase_relative_decrease_count": 5,
+  "raw_decrease_relative_increase_count": 0,
+  "selected_raw_total_usd": -287533438.0,
+  "selected_relative_total_usd": -759328545.0,
+  "selected_growth_component_usd": 471795107.0,
+  "interpretation": "Descriptive arithmetic using selected issuer-derived positions; no causal attribution to ETF cash inflows.",
+  "coverage_warning": "Only the user-selected stock extract. Totals are NOT market-wide, and selected names may represent overlapping ETF holdings.",
+  "source": "https://tickerinside.com/api/v1/flows.json"
+}

@@ -1,0 +1,408 @@
+{
+  "version": "0.7.0",
+  "source_baseline": "flow-pressure-lab-v06.zip",
+  "file_count": 80,
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha256": "af36d9e2802e0868202f43f3cea780fe529d5956659982fb8516ae0d930a933c",
+      "size": 143
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "9bc8239d8f1a19c42a0358794cb28b19a2b6d62b852c6b6643fd85d7494e25cf",
+      "size": 5182
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "46f09873f49c085371723d7699075af97943f49316d6c392614a07b24832c0a7",
+      "size": 1087
+    },
+    {
+      "path": "README.md",
+      "sha256": "bc1bf836c856f3e342fe05453def06e1e23063842cb8be86742fa4a34543416a",
+      "size": 26792
+    },
+    {
+      "path": "data/index_close_oct29_oct30_2026.csv",
+      "sha256": "faecdb00c558fed21470329896fc560571489c96eb02060b702b5e5a4780ba63",
+      "size": 503
+    },
+    {
+      "path": "data/mirror_2026_proxy_86days.csv",
+      "sha256": "0e01eb2246120e6f0379bf5526a86cc8e6c9cd0b3076bfefceb9e25afbbd5438",
+      "size": 5932
+    },
+    {
+      "path": "data/proshares_mirror_oct29_oct30_2026.csv",
+      "sha256": "0eb947efd6b6cc56fc019911df045bce63f067b809712a332a5f32f71fc492d4",
+      "size": 1548
+    },
+    {
+      "path": "docs/DATA_SOURCES.md",
+      "sha256": "38439dcb3929989d5413adf7630e711d144d40d89a1b8aa8e57f7ae3a8dd5f5f",
+      "size": 6979
+    },
+    {
+      "path": "docs/REPLICATION_STATUS.md",
+      "sha256": "cab1ca64b9f3bb67365f58a54e5bc4838bb15988acee714963eca51eddcd5bf5",
+      "size": 4752
+    },
+    {
+      "path": "docs/RESEARCH.md",
+      "sha256": "ab205f0cc430b440c3243dff7f0af8e59cd91d836022c3948ed13c3351908053",
+      "size": 16344
+    },
+    {
+      "path": "docs/REVERSE_ENGINEERING.md",
+      "sha256": "5f115a86bdd01d768f55093f7a5aedc69bbdbc845baae19d19e2b9bff3bda17f",
+      "size": 14257
+    },
+    {
+      "path": "docs/V04_EMPIRICAL_PLAN.md",
+      "sha256": "630e8d565b4218015a76dd72018e8fae8a066a7e05e1b85c380b739bbd7e32e4",
+      "size": 8762
+    },
+    {
+      "path": "docs/V05_DATA_ACCESS_AND_EMPIRICAL.md",
+      "sha256": "e70fbb35c5d564ce20b8fed4d7beefc13f661bec2dbc000783c4b04b7fff6927",
+      "size": 5266
+    },
+    {
+      "path": "docs/V06_TIER1_FILING_AND_FLOW_TEST.md",
+      "sha256": "92d0c3919a60565abb3149329a0bcd5fab43e5f07a6fed8c2468497e526c281a",
+      "size": 10412
+    },
+    {
+      "path": "docs/V07_SUPA_AND_ROTATION.md",
+      "sha256": "93bcef8835e55f929996e59b926d6b96d82e53bbbb32a2dca2892e2fa4418fe7",
+      "size": 7496
+    },
+    {
+      "path": "examples/alpha_panel_schema.csv",
+      "sha256": "2e8d202f964070faeecc57d9956f6b14f8e2c4f03b717ccc19d0d322b65a9433",
+      "size": 169
+    },
+    {
+      "path": "examples/benchmark_schema.csv",
+      "sha256": "89fb3a4d390071bab5a1f4d70b5ddc61178749dc528451ef4fe731cc76a07817",
+      "size": 26
+    },
+    {
+      "path": "examples/fund_days_schema.csv",
+      "sha256": "f26fa4831a357ec706b8c28ac21556aefd45e84dd09ce106a530f626834852c4",
+      "size": 33
+    },
+    {
+      "path": "examples/fund_of_funds_schema.csv",
+      "sha256": "63f7e2109a5cc0e1223edf85611ad7b5940a7fba3010f1e57fda224bfcbf9f75",
+      "size": 32
+    },
+    {
+      "path": "examples/holdings_schema.csv",
+      "sha256": "5acf629a7ccaca857d04d2c164cf68a7b3b343d1c40376ac01f48e53ea654383",
+      "size": 31
+    },
+    {
+      "path": "examples/market_prices_schema.csv",
+      "sha256": "203305daf4adc967a5715437f00665b0db7ff6db0e70baf9245e17286b31e424",
+      "size": 25
+    },
+    {
+      "path": "examples/observed_flows_2026-11-03.csv",
+      "sha256": "35d80b5abcaf399d196eb7e45b02f5d7847a7484d893442ec9e8cbb5df40bd3b",
+      "size": 661
+    },
+    {
+      "path": "examples/rotation_events_hypothetical.csv",
+      "sha256": "c08462186f041029d2f2ce7f4510ddded6ab22d972f45df68bf9e2d853e9e18f",
+      "size": 99
+    },
+    {
+      "path": "examples/rotation_weights_2026-12-16.csv",
+      "sha256": "8512dec12e59200be2f77046709b4dc72be42c5f6e6a393213e2e8978f1e6377",
+      "size": 897
+    },
+    {
+      "path": "examples/supa_ntr_schema.csv",
+      "sha256": "40cc80791f1ae8dd567f5f4277f2ae095e247aca877925429f4203247f54951a",
+      "size": 15
+    },
+    {
+      "path": "flowlab/__init__.py",
+      "sha256": "90f5d9c5be8827fe0a8d8d861acf432e0609a193134a18865643e2e5991c051b",
+      "size": 25
+    },
+    {
+      "path": "flowlab/alpha.py",
+      "sha256": "c7098b1ff5abad48fa181e1966ae23d73786d55c7cfb38a42e7990bc791fb5dc",
+      "size": 11826
+    },
+    {
+      "path": "flowlab/attribution.py",
+      "sha256": "842569854a4f3d6c9da3e257ecb5deb9b7a4e6d22d4dae0730180b20076096ff",
+      "size": 2034
+    },
+    {
+      "path": "flowlab/audit.py",
+      "sha256": "8ec3c5a0c65a626ea24d2283b715cc5cf151e49021dc6146739ddcf24a4614ab",
+      "size": 2993
+    },
+    {
+      "path": "flowlab/backtest.py",
+      "sha256": "b1a1e1206901dc028b9531454111a4cbb9d774142f82e4577452c10bad6f853f",
+      "size": 5102
+    },
+    {
+      "path": "flowlab/cli.py",
+      "sha256": "20f6be25592bafa179d5d6445b86bddc07876235f3e2e6850491117f2da4665d",
+      "size": 24895
+    },
+    {
+      "path": "flowlab/core.py",
+      "sha256": "235544bae927c64b08a749dca4aca2ca0437e612503eaffc12346a33e2563d82",
+      "size": 17382
+    },
+    {
+      "path": "flowlab/evaluate.py",
+      "sha256": "bffa63e6642c76a0e9d29502135c9d52111c56340cb6b871ace34c79759be629",
+      "size": 4105
+    },
+    {
+      "path": "flowlab/factor_eval.py",
+      "sha256": "6decd5e831d91629acfd2c16db28cf9fab180f0b5956afd126f96c457105276e",
+      "size": 5074
+    },
+    {
+      "path": "flowlab/lagged_proxy.py",
+      "sha256": "ae0ea9fb517b2c9c1161e69911f06b56c083877c739c35c4130afc1715ffadba",
+      "size": 2813
+    },
+    {
+      "path": "flowlab/levered_panel.py",
+      "sha256": "453c70b31c63ac520bf4dcc3a637efac3e44d70f591cb9f57f8201be4d214745",
+      "size": 3657
+    },
+    {
+      "path": "flowlab/mirror.py",
+      "sha256": "333a6af97cc61b38246fac7bd1a341c8aeafad126109041f3e2fc45981c6dfcf",
+      "size": 6035
+    },
+    {
+      "path": "flowlab/official_data.py",
+      "sha256": "217ce60d25d7faffdac4bfba67882990ee52fe9c07edc8fbdc2ad73fe85c7318",
+      "size": 9241
+    },
+    {
+      "path": "flowlab/panel.py",
+      "sha256": "bef80f86df0545f1732afb3103650b3477da9018f2fd41785fb0ecc6da8a74b1",
+      "size": 6129
+    },
+    {
+      "path": "flowlab/passive_ownership.py",
+      "sha256": "7a2d74a2261c2ed6a1eedb9b749d1cefe5ed815980eec1fb34bfaca5a2a19e75",
+      "size": 2700
+    },
+    {
+      "path": "flowlab/regime.py",
+      "sha256": "802633491eaf9f57445d2a550737d23c8cebf2d611c853851f0ad4766362e5f7",
+      "size": 1702
+    },
+    {
+      "path": "flowlab/report.py",
+      "sha256": "ce8fd62f615337101c4a3ec7c506e211d978cc3f83ac562438c92b979e1cccb0",
+      "size": 18074
+    },
+    {
+      "path": "flowlab/return_optimizer.py",
+      "sha256": "3996bd931228edbc7fcd7e6db0d30b53b1184cd56cb74c632d2aee3dd2c6b2fe",
+      "size": 7167
+    },
+    {
+      "path": "flowlab/rotation.py",
+      "sha256": "41b6048828d106ee153d34d3bc01548dc725cb070344e0d0853ff1265c8273f8",
+      "size": 3035
+    },
+    {
+      "path": "flowlab/rotation_report.py",
+      "sha256": "d81fd65bb74bdeee17cea31f09177ddb9e6a2c34c507af7640d8ec2a1fdce421",
+      "size": 4388
+    },
+    {
+      "path": "flowlab/sec_supply.py",
+      "sha256": "9caef52bf3bb4d7e22a396550e7cde21e7a7c252dda09e31c0234cf0309e6acd",
+      "size": 5094
+    },
+    {
+      "path": "flowlab/structural.py",
+      "sha256": "58306cd0ee068e827680aecd31247f3aa5300b5f3b8072e0565b8c7ef713964a",
+      "size": 8468
+    },
+    {
+      "path": "flowlab/supa.py",
+      "sha256": "c2bd074d0709b5f4d1367ae3574c41d318dde5de1be67be2e3cf59f7c0130af2",
+      "size": 3008
+    },
+    {
+      "path": "flowlab/systematic.py",
+      "sha256": "d8327ec261576cf45b5c5b0e3211cee3cb8ff17287ee13e542d64fddc4b1895e",
+      "size": 3979
+    },
+    {
+      "path": "flowlab/tier1_filing.py",
+      "sha256": "c9a1961ff65fb95d9d9051f3bd377a4958b380adb98730de6b5c214a60495494",
+      "size": 1539
+    },
+    {
+      "path": "flowlab/tier1_report.py",
+      "sha256": "db6a693cf5c4a84d24f55826ffe660d30feeb25b1a9cb1e0f67f8a561d96983d",
+      "size": 9529
+    },
+    {
+      "path": "flowlab/tier1_watch.py",
+      "sha256": "ed05cc9a177d52f76ca88f8550a47febe7e1a46d26e626e43833765554a28b5f",
+      "size": 2194
+    },
+    {
+      "path": "flowlab/v04_report.py",
+      "sha256": "dbc5067e849d47230b8898f8b3623d7c2d33c89174b4a3a90088cc53415c6e18",
+      "size": 10813
+    },
+    {
+      "path": "flowlab/vendors.py",
+      "sha256": "948d55c8027ff64ff1880ad25a713f3407d99a2fe8adbf3ec4d9a12e766cb7e2",
+      "size": 12366
+    },
+    {
+      "path": "output/dashboard-preview.png",
+      "sha256": "991b3f0cd4c81c9f9c49aeefa1e95bbb1074fca2871256e4e6b2337e609f63f2",
+      "size": 225835
+    },
+    {
+      "path": "output/flow_decomposition_preview.png",
+      "sha256": "e49bc3b6b38ecdf5d880f42471e582507799610d71adf055f7e1608ab0f91a31",
+      "size": 229436
+    },
+    {
+      "path": "output/flow_decomposition_v02.html",
+      "sha256": "c655d5f19099fbaa5c8551efe6764e5c97af18a60b1ed6efa4de5d7425b2e968",
+      "size": 10084
+    },
+    {
+      "path": "output/mirror_creation_evaluation_2026.csv",
+      "sha256": "e1292ce4b3a70e1d82585de8102f289226d454f7f2b81a35a0bc343b66b6c7d0",
+      "size": 2120
+    },
+    {
+      "path": "output/mirror_observed_2026-10-30.csv",
+      "sha256": "5b322474839b6bd21fe246a3a7171f3b976b8790803d57c1cdb9cf4b536f9e6f",
+      "size": 2684
+    },
+    {
+      "path": "output/observed_attribution.csv",
+      "sha256": "76071e85da29121c57153b92919cf15cb3f2f091830a14f71eec8cc41f50e5fd",
+      "size": 1170
+    },
+    {
+      "path": "output/observed_attribution.json",
+      "sha256": "6e39fdaeb16f11f979e88c6dfd8eb4769eefecd3f0829df3eddbde74fda1fcb7",
+      "size": 656
+    },
+    {
+      "path": "output/observed_flow_dashboard.html",
+      "sha256": "98a0c93444ef5575caab050234f396c268b8de8cd77c349e5cae424db7c05b6c",
+      "size": 10064
+    },
+    {
+      "path": "output/rotation_exposure.csv",
+      "sha256": "a88f9ff772e8f6e28a8d7eddbe264492bf5cfe0780cddbb8f472b392f31e3ba7",
+      "size": 391
+    },
+    {
+      "path": "output/tier1_forensic_v03.html",
+      "sha256": "b986e05a2075f5aa29e63e6e73d6fc89fc481ffbc8adea0bdee2ffde2928fbc3",
+      "size": 10236
+    },
+    {
+      "path": "output/v04_evidence_dashboard.html",
+      "sha256": "99226cea097add7c624acb8ebdf62976ca55fe189809bc0583d3649c8314c557",
+      "size": 14108
+    },
+    {
+      "path": "output/v04_readiness.json",
+      "sha256": "7b8032bbd0889bb74a684078bd364d7f3fc786a73de8d0cb2541afd6dd81c28b",
+      "size": 828
+    },
+    {
+      "path": "output/v06_levered_oct30_components.csv",
+      "sha256": "28f5f92fec45887b60b64b5a0be153241b81a146fc9cf3f9930fbaf2af3d38fb",
+      "size": 1343
+    },
+    {
+      "path": "output/v06_levered_oct30_groups.csv",
+      "sha256": "c467b047a1b794bf6ae9faa1b22dc249d570ce8f1d2fb6d146fc433c42796193",
+      "size": 252
+    },
+    {
+      "path": "output/v06_proxy_lagged_panel.csv",
+      "sha256": "782305ce80664568d9327f0d2b3cbdfc532a4eea03231d2d4d6f6d79bc9f35ea",
+      "size": 9909
+    },
+    {
+      "path": "output/v06_proxy_test_summary.json",
+      "sha256": "a4d2056f24f50fde21f15e16b961961087ca059bfc0633c1a34fb2dd689c1dda",
+      "size": 1476
+    },
+    {
+      "path": "output/v06_tier1_filing_flow.html",
+      "sha256": "e8655de3300346a2509a2dff90d1227568a48e611b0e1caebe712bc40f6950b6",
+      "size": 5969
+    },
+    {
+      "path": "output/v07_rotation_report.html",
+      "sha256": "a73f4c940da094eccd6c2d64f9f56e386e089509086d560ca07639c01ce3aa65",
+      "size": 4743
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "e515aabda44a6def2bf83f379c7bc5f6106556293aab4f4480013bae8b244011",
+      "size": 478
+    },
+    {
+      "path": "tests/test_core.py",
+      "sha256": "bc5457eba1e037e0a869e7ac8f67e31b98aff1a322ff0f7e95a33b48f9b41dc8",
+      "size": 8510
+    },
+    {
+      "path": "tests/test_v02.py",
+      "sha256": "98b601475b4b7279c766c1e2f6a6038a908a2c868b531bcacc8a37daf1c4ca4e",
+      "size": 7975
+    },
+    {
+      "path": "tests/test_v03.py",
+      "sha256": "014602ccd981171ec9e39b6921fd5c7fb4bf0f72222ab7acdeb20c29d0884694",
+      "size": 4463
+    },
+    {
+      "path": "tests/test_v04.py",
+      "sha256": "f70b19ad5510718728ca1bc611624636d020382f632e6ebc7cdcb25898e41efc",
+      "size": 11779
+    },
+    {
+      "path": "tests/test_v05.py",
+      "sha256": "1c9008dbf4ca86e0a07c2fed26dcec623f4d216e28b4fd1327dd5380ef0c4f08",
+      "size": 4319
+    },
+    {
+      "path": "tests/test_v06.py",
+      "sha256": "dc14338c0389f805d22961387acdf4a380d8b96bdfd72d29ffd257a84c21594e",
+      "size": 5294
+    },
+    {
+      "path": "tests/test_v07.py",
+      "sha256": "39b085decb4092936f167f4369643b61af42d6d6e7bd3d9a3c968ab9331dd1d0",
+      "size": 3076
+    }
+  ],
+  "data_notes": "December 16 holdings are observed source weights; $50,000 rotation scenarios are not observed flows. SUPA500 daily index level history is not bundled."
+}
