@@ -1,0 +1,37 @@
+name: Refresh Live ETF Matrix
+
+on:
+  schedule:
+    # Weekdays at 22:30 UTC (after US market close & SSGA holdings publish)
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build live 19-ETF holdings & 20d ADV matrix
+        run: python3 scripts/build_live_matrix.py
+
+      - name: Commit updated live_matrix.json if changed
+        run: |
+          if git diff --quiet data/live_matrix.json; then
+            echo "No matrix changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/live_matrix.json
+          git commit -m "chore: refresh live SSGA 19-ETF holdings and 20d ADV matrix"
+          git push

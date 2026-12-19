@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Build a verified cross-ETF holdings & liquidity matrix for the web scanner.
+
+Uses pure Python stdlib so it runs cleanly anywhere (including GitHub Actions
+without pip installs).
+
+Sources:
+  1. Official State Street Global Advisors (SSGA) daily holdings XLSX files
+     for SPY, all 11 Select Sector SPDRs, thematic SPDRs (XSD, XBI, XAR, XHB,
+     KRE), and style SPDRs (SPYG, SPYV).
+  2. Yahoo Finance daily OHLCV chart JSON (1mo daily bars) for last close,
+     5-day return, 20-day mean dollar ADV, and 20-day annualized volatility.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+import io
+import json
+import math
+from pathlib import Path
+import re
+import sys
+from urllib.request import Request, urlopen
+import xml.etree.ElementTree as ET
+import zipfile
+
+USER_AGENT = "Mozilla/5.0 (compatible; FlowPressureLab/0.7; +https://github.com/21e8-miner/flow-pressure-lab)"
+
+SSGA_FUNDS = [
+    ("SPY", "S&P 500 Broad Market", "Broad"),
+    ("XLP", "Consumer Staples", "Defensive"),
+    ("XLU", "Utilities", "Defensive"),
+    ("XLV", "Health Care", "Defensive"),
+    ("XLK", "Technology", "Growth"),
+    ("XSD", "S&P Semiconductors", "Thematic"),
+    ("XLC", "Communication Services", "Growth"),
+    ("XLY", "Consumer Discretionary", "Cyclical"),
+    ("XLF", "Financials", "Cyclical"),
+    ("XLE", "Energy", "Cyclical"),
+    ("XLI", "Industrials", "Cyclical"),
+    ("XLB", "Materials", "Cyclical"),
+    ("XLRE", "Real Estate", "Defensive"),
+    ("XBI", "Biotech", "Thematic"),
+    ("XAR", "Aerospace & Defense", "Thematic"),
+    ("XHB", "Homebuilders", "Thematic"),
+    ("KRE", "Regional Banks", "Thematic"),
+    ("SPYG", "S&P 500 Growth", "Style"),
+    ("SPYV", "S&P 500 Value", "Style"),
+]
+
+SSGA_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{sym}.xlsx"
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2mo&interval=1d"
+
+
+def http_get(url: str, timeout: int = 20) -> bytes:
+    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
+    with urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def parse_xlsx_rows(raw: bytes) -> list[list[str]]:
+    """Minimal stdlib XLSX reader (sheet1 + sharedStrings)."""
+    ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            sroot = ET.fromstring(z.read("xl/sharedStrings.xml"))
+            for si in sroot.findall("s:si", ns):
+                shared.append("".join(t.text or "" for t in si.findall(".//s:t", ns)))
+        sheet_name = "xl/worksheets/sheet1.xml"
+        if sheet_name not in z.namelist():
+            sheet_name = next(n for n in z.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml"))
+        sheet = ET.fromstring(z.read(sheet_name))
+        rows: list[list[str]] = []
+        for row in sheet.findall(".//s:sheetData/s:row", ns):
+            vals: list[str] = []
+            for c in row.findall("s:c", ns):
+                t = c.attrib.get("t")
+                v = c.find("s:v", ns)
+                if v is None:
+                    isel = c.find("s:is", ns)
+                    vals.append("".join(x.text or "" for x in isel.findall(".//s:t", ns)) if isel is not None else "")
+                elif t == "s":
+                    vals.append(shared[int(v.text)])
+                else:
+                    vals.append(v.text or "")
+            rows.append(vals)
+        return rows
+
+
+def normalize_ticker(raw: str) -> str:
+    t = raw.strip().upper()
+    # Map BRK.B / BF.B style to Yahoo-compatible BRK-B / BF-B while keeping clean ASCII
+    if "." in t:
+        t = t.replace(".", "-")
+    return t
+
+
+def fetch_ssga_fund(sym: str) -> dict:
+    url = SSGA_URL.format(sym=sym.lower())
+    raw = http_get(url, timeout=25)
+    rows = parse_xlsx_rows(raw)
+    asof = ""
+    header_idx = None
+    for idx, r in enumerate(rows[:15]):
+        joined = " ".join(r)
+        m = re.search(r"As of\s+(\d{1,2}-[A-Za-z]{3}-\d{4})", joined, re.I)
+        if m:
+            try:
+                asof = datetime.strptime(m.group(1), "%d-%b-%Y").strftime("%Y-%m-%d")
+            except ValueError:
+                asof = m.group(1)
+        if "Ticker" in r and "Weight" in r:
+            header_idx = idx
+            break
+    if header_idx is None:
+        raise ValueError(f"{sym}: header row not found")
+    header = [c.strip() for c in rows[header_idx]]
+    i_name = header.index("Name") if "Name" in header else 0
+    i_tick = header.index("Ticker")
+    i_wt = header.index("Weight")
+    i_sec = header.index("Sector") if "Sector" in header else -1
+
+    holdings: dict[str, float] = {}
+    names: dict[str, str] = {}
+    sectors: dict[str, str] = {}
+
+    for r in rows[header_idx + 1:]:
+        if len(r) <= max(i_tick, i_wt):
+            continue
+        raw_t = r[i_tick].strip()
+        if not raw_t or raw_t in {"-", "CASH_USD", "SSI_USD"}:
+            continue
+        ticker = normalize_ticker(raw_t)
+        if not re.fullmatch(r"[A-Z][A-Z0-9\-]{0,6}", ticker):
+            continue
+        try:
+            wt = float(r[i_wt]) / 100.0
+        except (ValueError, TypeError):
+            continue
+        if wt <= 0 or wt > 1.0:
+            continue
+        holdings[ticker] = round(holdings.get(ticker, 0.0) + wt, 6)
+        if i_name < len(r) and r[i_name].strip():
+            names[ticker] = r[i_name].strip().title()
+        if i_sec >= 0 and i_sec < len(r) and r[i_sec].strip() not in {"", "-", "Unassigned"}:
+            sectors[ticker] = r[i_sec].strip()
+
+    return {
+        "fund": sym,
+        "asof": asof,
+        "url": url,
+        "count": len(holdings),
+        "weight_sum": round(sum(holdings.values()), 4),
+        "holdings": holdings,
+        "names": names,
+        "sectors": sectors,
+    }
+
+
+def fetch_yahoo_stats(ticker: str) -> dict | None:
+    try:
+        raw = http_get(YAHOO_URL.format(sym=ticker), timeout=12)
+        payload = json.loads(raw)
+        res = payload["chart"]["result"][0]
+        quote = res["indicators"]["quote"][0]
+        closes = quote.get("close") or []
+        vols = quote.get("volume") or []
+        adj_list = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose") or closes
+        timestamps = res.get("timestamp") or []
+        triples = [
+            (c, a if (a is not None and a > 0) else c, v, ts)
+            for c, a, v, ts in zip(closes, adj_list, vols, timestamps)
+            if c is not None and v is not None and c > 0 and v > 0
+        ]
+        if len(triples) < 6:
+            return None
+        last_close = triples[-1][0]
+        last_ts = triples[-1][3]
+        last_date = datetime.fromtimestamp(last_ts, timezone.utc).strftime("%Y-%m-%d")
+        ret_5d = (triples[-1][1] / triples[-6][1] - 1.0) if len(triples) >= 6 else 0.0
+        ret_1d = (triples[-1][1] / triples[-2][1] - 1.0) if len(triples) >= 2 else 0.0
+
+        recent20 = triples[-20:]
+        adv_usd_m = sum(c * v for c, _, v, _ in recent20) / len(recent20) / 1e6
+
+        # Daily log returns over last 20 sessions using split/div-adjusted close
+        a21 = [a for _, a, _, _ in triples[-21:]]
+        rets = [math.log(a21[i] / a21[i - 1]) for i in range(1, len(a21)) if a21[i - 1] > 0 and a21[i] > 0]
+        if len(rets) >= 5:
+            mu = sum(rets) / len(rets)
+            var = sum((r - mu) ** 2 for r in rets) / (len(rets) - 1)
+            daily_vol = math.sqrt(var)
+        else:
+            daily_vol = 0.018
+
+        return {
+            "price": round(last_close, 2),
+            "lastDate": last_date,
+            "ret1d": round(ret_1d, 4),
+            "ret5d": round(ret_5d, 4),
+            "advM": round(adv_usd_m, 2),
+            "dailyVol": round(daily_vol, 5),
+            "annVol": round(daily_vol * math.sqrt(252), 4),
+        }
+    except Exception:
+        return None
+
+
+def main() -> int:
+    root = Path(__file__).resolve().parent.parent
+    out_path = root / "data" / "live_matrix.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    print(f"Fetching {len(SSGA_FUNDS)} official SSGA daily holdings files...")
+    fund_results: dict[str, dict] = {}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        futs = {ex.submit(fetch_ssga_fund, sym): (sym, label, group) for sym, label, group in SSGA_FUNDS}
+        for fut in as_completed(futs):
+            sym, label, group = futs[fut]
+            try:
+                res = fut.result()
+                res["label"] = label
+                res["group"] = group
+                fund_results[sym] = res
+                print(f"  OK {sym:5s}: {res['count']:3d} holdings (as of {res['asof']}, sum={res['weight_sum']:.3f})")
+            except Exception as exc:
+                print(f"  FAIL {sym:5s}: {exc}", file=sys.stderr)
+
+    if "SPY" not in fund_results:
+        print("FATAL: SPY holdings failed to download.", file=sys.stderr)
+        return 1
+
+    # Aggregate ticker metadata & sparse weight matrix
+    all_tickers: set[str] = set()
+    ticker_names: dict[str, str] = {}
+    ticker_sectors: dict[str, str] = {}
+    # Order funds consistently
+    ordered_funds = [sym for sym, _, _ in SSGA_FUNDS if sym in fund_results]
+
+    for sym in ordered_funds:
+        fr = fund_results[sym]
+        all_tickers.update(fr["holdings"].keys())
+        for t, nm in fr["names"].items():
+            ticker_names.setdefault(t, nm)
+        for t, sec in fr["sectors"].items():
+            ticker_sectors.setdefault(t, sec)
+
+    # Fetch live ETF stats + stock ADV/price/vol concurrently
+    fetch_syms = sorted(all_tickers | set(ordered_funds))
+    print(f"Fetching Yahoo Finance 20d ADV, price & volatility for {len(fetch_syms)} symbols...")
+    mkt: dict[str, dict] = {}
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        futs = {ex.submit(fetch_yahoo_stats, s): s for s in fetch_syms}
+        done = 0
+        for fut in as_completed(futs):
+            s = futs[fut]
+            done += 1
+            st = fut.result()
+            if st is not None:
+                mkt[s] = st
+            if done % 150 == 0 or done == len(fetch_syms):
+                print(f"  ... {done}/{len(fetch_syms)} ({len(mkt)} ok)")
+
+    spy_ret5d = mkt.get("SPY", {}).get("ret5d", 0.0)
+    etfs_out = []
+    for sym in ordered_funds:
+        fr = fund_results[sym]
+        st = mkt.get(sym, {})
+        etfs_out.append({
+            "sym": sym,
+            "label": fr["label"],
+            "group": fr["group"],
+            "asof": fr["asof"],
+            "count": fr["count"],
+            "price": st.get("price"),
+            "ret1d": st.get("ret1d"),
+            "ret5d": st.get("ret5d"),
+            "rel5dSpy": round(st.get("ret5d", 0.0) - spy_ret5d, 4) if "ret5d" in st else None,
+            "advM": st.get("advM"),
+        })
+
+    sector_etf_labels = {
+        "XLK": "Technology", "XLP": "Staples", "XLU": "Utilities", "XLV": "Health Care",
+        "XLC": "Comm Svcs", "XLY": "Discretionary", "XLF": "Financials", "XLE": "Energy",
+        "XLI": "Industrials", "XLB": "Materials", "XLRE": "Real Estate",
+    }
+
+    # Compact stock records with sparse fund weights (only non-zero weights stored)
+    stocks_out = []
+    for t in sorted(all_tickers):
+        st = mkt.get(t)
+        if not st or st["advM"] < 5.0:
+            # Skip ultra-illiquid or unquoted non-US stubs
+            continue
+        w_map = {}
+        inferred_sector = ticker_sectors.get(t, "")
+        for sym in ordered_funds:
+            w = fund_results[sym]["holdings"].get(t, 0.0)
+            if w > 0:
+                w_map[sym] = w
+                if not inferred_sector and sym in sector_etf_labels:
+                    inferred_sector = sector_etf_labels[sym]
+        if not w_map:
+            continue
+        stocks_out.append({
+            "t": t,
+            "n": ticker_names.get(t, t),
+            "s": inferred_sector,
+            "p": st["price"],
+            "r1": st["ret1d"],
+            "r5": st["ret5d"],
+            "adv": st["advM"],
+            "vol": st["dailyVol"],
+            "w": w_map,
+        })
+
+    # Determine canonical dates
+    asof_dates = [fund_results[s]["asof"] for s in ordered_funds if fund_results[s]["asof"]]
+    holdings_asof = max(asof_dates) if asof_dates else ""
+    market_asof = mkt.get("SPY", {}).get("lastDate", "")
+
+    payload = {
+        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "holdings_asof": holdings_asof,
+        "market_asof": market_asof,
+        "source_note": "Official SSGA daily holdings XLSX + Yahoo Finance 20-session split-adjusted ADV & volatility.",
+        "etfs": etfs_out,
+        "stocks": stocks_out,
+    }
+
+    out_path.write_text(json.dumps(payload, separators=(",", ":")))
+    size_kb = out_path.stat().st_size / 1024
+    print(f"Wrote {out_path} ({len(etfs_out)} ETFs, {len(stocks_out)} stocks, {size_kb:.1f} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

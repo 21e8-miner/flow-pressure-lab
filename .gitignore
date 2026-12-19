@@ -2,7 +2,8 @@ __pycache__/
 .pytest_cache/
 *.pyc
 *.egg-info/
-data/
+data/*
+!data/live_matrix.json
 output/signal.csv
 output/research_weights.csv
 output/*diagnostics.json
