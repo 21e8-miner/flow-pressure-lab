@@ -54,6 +54,8 @@ SSGA_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fu
 SSGA_NAVHIST_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/navhist-us-en-{sym}.xlsx"
 YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2mo&interval=1d"
 LIGHTER_DETAILS_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails"
+LIGHTER_FUNDING_URL = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates"
+LIGHTER_BOOK_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?market_id={mid}&limit=5"
 
 
 def http_get(url: str, timeout: int = 20) -> bytes:
@@ -280,7 +282,7 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
 
 
 def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
-    """Fetch active, openable Lighter equity perps matched by ticker + price parity.
+    """Fetch active, openable Lighter equity perps + live funding rates & L2 book spread/depth.
 
     Price-parity check (0.75 <= mark_price / equity_price <= 1.33) prevents
     same-ticker crypto collisions (e.g., DASH, MET, SKY).
@@ -291,6 +293,17 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
     try:
         raw = http_get(LIGHTER_DETAILS_URL, timeout=15)
         obs = json.loads(raw).get("order_book_details") or []
+
+        # Fetch live funding rates (8-hour equivalent rates)
+        funding_by_mid: dict[int, float] = {}
+        try:
+            fr_raw = http_get(LIGHTER_FUNDING_URL, timeout=12)
+            for row in json.loads(fr_raw).get("funding_rates") or []:
+                if row.get("exchange") == "lighter":
+                    funding_by_mid[int(row["market_id"])] = float(row.get("rate") or 0.0)
+        except Exception:
+            pass
+
         for o in obs:
             sym = (o.get("symbol") or "").upper()
             if sym not in stock_prices:
@@ -305,15 +318,44 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
             if cfg.get("force_reduce_only"):
                 reduce_only.append(sym)
                 continue
+            mid = int(o["market_id"])
             imf = int(o.get("min_initial_margin_fraction") or 1000)
+            fr8h = funding_by_mid.get(mid, float(o.get("base_interest_rate") or 0.0032) / 100.0)
             tradable[sym] = {
-                "id": int(o["market_id"]),
+                "id": mid,
                 "lev": round(10000 / imf) if imf > 0 else 10,
                 "mark": round(lp, 2),
                 "volM": round(float(o.get("daily_quote_token_volume") or 0.0) / 1e6, 2),
                 "oiM": round(float(o.get("open_interest_usd") or 0.0) / 1e6, 2),
+                "fr8h": round(fr8h, 7),
+                "frApr": round(fr8h * 3.0 * 365.0 * 100.0, 2),
             }
-        print(f"Matched {len(tradable)} active Lighter equities (excluded reduce-only: {sorted(reduce_only)})")
+
+        # Fetch top-5 L2 spread & depth concurrently for matched equity perps
+        def probe_book(item: tuple[str, dict]) -> tuple[str, float | None, float, float]:
+            sym, info = item
+            try:
+                ob = json.loads(http_get(LIGHTER_BOOK_URL.format(mid=info["id"]), timeout=10))
+                bids, asks = ob.get("bids") or [], ob.get("asks") or []
+                if not bids or not asks:
+                    return sym, None, 0.0, 0.0
+                b0, a0 = float(bids[0]["price"]), float(asks[0]["price"])
+                mid_px = (b0 + a0) / 2.0
+                spr = ((a0 - b0) / mid_px) * 10000.0 if mid_px > 0 else None
+                bid_k = sum(float(x["price"]) * float(x["remaining_base_amount"]) for x in bids[:5]) / 1000.0
+                ask_k = sum(float(x["price"]) * float(x["remaining_base_amount"]) for x in asks[:5]) / 1000.0
+                return sym, (round(spr, 1) if spr is not None else None), round(bid_k, 1), round(ask_k, 1)
+            except Exception:
+                return sym, None, 0.0, 0.0
+
+        with ThreadPoolExecutor(max_workers=10) as ex:
+            for sym, spr, bid_k, ask_k in ex.map(probe_book, tradable.items()):
+                if spr is not None:
+                    tradable[sym]["sprBps"] = spr
+                tradable[sym]["bidK"] = bid_k
+                tradable[sym]["askK"] = ask_k
+
+        print(f"Matched {len(tradable)} active Lighter equities with funding & L2 depth (excluded reduce-only: {sorted(reduce_only)})")
     except Exception as exc:
         print(f"WARN: Lighter API fetch skipped ({exc})", file=sys.stderr)
     return tradable, sorted(set(reduce_only))

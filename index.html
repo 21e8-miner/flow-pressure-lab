@@ -858,11 +858,13 @@
     const STORAGE_KEY = "fpl_custom_alerts_v2";
     const PREFS_KEY = "fpl_prefs_v1";
     const LIGHTER_API = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails";
+    const LIGHTER_FUNDING_API = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates";
+    const LIGHTER_BOOK_API = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?limit=5&market_id=";
     const HORIZONS = {
-      ewma5d: { short: "Next 5D", days: 5, grossKey: "grossEwma5d", minPart: 0.20, desc: "EWMA 5d projection" },
-      flow1d: { short: "1D", days: 1, grossKey: "gross1d", minPart: 0.20, desc: "Latest session" },
-      flow5d: { short: "5D", days: 5, grossKey: "gross5d", minPart: 0.20, desc: "1-week cumulative" },
-      flow20d: { short: "20D", days: 20, grossKey: "gross20d", minPart: 0.15, desc: "1-month cumulative" }
+      ewma5d: { short: "Next 5D", days: 5, calDays: 7, grossKey: "grossEwma5d", minPart: 0.20, desc: "EWMA 5d projection" },
+      flow1d: { short: "1D", days: 1, calDays: 1, grossKey: "gross1d", minPart: 0.20, desc: "Latest session" },
+      flow5d: { short: "5D", days: 5, calDays: 7, grossKey: "gross5d", minPart: 0.20, desc: "1-week cumulative" },
+      flow20d: { short: "20D", days: 20, calDays: 28, grossKey: "gross20d", minPart: 0.15, desc: "1-month cumulative" }
     };
 
     let matrix = null;
@@ -927,9 +929,15 @@
     function syncLighterLive() {
       if (!matrix?.stocks) return;
       const stockPrices = new Map(matrix.stocks.map((s) => [s.t, Number(s.p || 0)]));
-      fetch(LIGHTER_API)
-        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-        .then((data) => {
+      Promise.all([
+        fetch(LIGHTER_API).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }),
+        fetch(LIGHTER_FUNDING_API).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      ])
+        .then(([data, frData]) => {
+          const fundingByMid = new Map();
+          for (const row of (frData?.funding_rates || [])) {
+            if (row.exchange === "lighter") fundingByMid.set(Number(row.market_id), Number(row.rate || 0));
+          }
           const obs = data?.order_book_details || [];
           const next = {};
           for (const o of obs) {
@@ -941,13 +949,19 @@
             if (ratio < 0.75 || ratio > 1.33) continue;
             const cfg = o.market_config || {};
             if (o.status !== "active" || o.is_frozen || cfg.hidden || cfg.force_reduce_only) continue;
+            const mid = Number(o.market_id);
             const imf = Number(o.min_initial_margin_fraction || 1000);
+            const prev = lighterMap[sym] || {};
+            const fr8h = fundingByMid.has(mid) ? fundingByMid.get(mid) : (prev.fr8h ?? (Number(o.base_interest_rate || 0.0032) / 100));
             next[sym] = {
-              id: Number(o.market_id),
+              ...prev,
+              id: mid,
               lev: imf > 0 ? Math.round(10000 / imf) : 10,
               mark: Math.round(lp * 100) / 100,
               volM: Math.round((Number(o.daily_quote_token_volume || 0) / 1e6) * 100) / 100,
-              oiM: Math.round((Number(o.open_interest_usd || 0) / 1e6) * 100) / 100
+              oiM: Math.round((Number(o.open_interest_usd || 0) / 1e6) * 100) / 100,
+              fr8h,
+              frApr: Math.round(fr8h * 3 * 365 * 10000) / 100
             };
           }
           if (Object.keys(next).length > 0) {
@@ -957,6 +971,41 @@
           }
         })
         .catch(() => { /* silently keep baked-in matrix.lighter snapshot */ });
+    }
+
+    function refreshLighterBook(sym) {
+      const info = lighterMap[sym];
+      if (!info?.id) return;
+      fetch(LIGHTER_BOOK_API + encodeURIComponent(String(info.id)))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((ob) => {
+          const bids = ob?.bids || [], asks = ob?.asks || [];
+          if (!bids.length || !asks.length) return;
+          const b0 = Number(bids[0].price), a0 = Number(asks[0].price);
+          const midPx = (b0 + a0) / 2;
+          if (midPx <= 0) return;
+          info.sprBps = Math.round(((a0 - b0) / midPx) * 100000) / 10;
+          info.bidK = Math.round((bids.slice(0, 5).reduce((s, x) => s + Number(x.price) * Number(x.remaining_base_amount), 0) / 1000) * 10) / 10;
+          info.askK = Math.round((asks.slice(0, 5).reduce((s, x) => s + Number(x.price) * Number(x.remaining_base_amount), 0) / 1000) * 10) / 10;
+          info.liveBook = true;
+          render();
+        })
+        .catch(() => {});
+    }
+
+    function lighterExec(a, hm) {
+      const l = a.lighter;
+      if (!l) return null;
+      const periods = (hm.calDays || hm.days) * 3; // 3x 8h funding periods per calendar day
+      const fr8h = Number(l.fr8h || 0);
+      const isShort = a.expRetPct < 0;
+      // Positive funding: longs pay (-), shorts receive (+)
+      const fundCarryPct = (isShort ? 1 : -1) * fr8h * periods * 100;
+      const sprCostPct = (Number(l.sprBps || 0)) / 100;
+      const netEdgePct = Math.abs(a.expRetPct) + fundCarryPct - sprCostPct;
+      const minDepthK = (l.bidK != null && l.askK != null) ? Math.min(l.bidK, l.askK) : null;
+      const isThin = (minDepthK != null && minDepthK < 2.5) || (l.sprBps != null && l.sprBps > 12);
+      return { fundCarryPct, sprCostPct, netEdgePct, minDepthK, isThin, frApr: l.frApr ?? (fr8h * 3 * 365 * 100) };
     }
 
     function classify(expRetPct, partPct, minPart, isCustom) {
@@ -1302,8 +1351,14 @@
         const shL = best.price ? Math.max(1, Math.round(usdL / best.price)) : null;
         const shS = worst.price ? Math.max(1, Math.round(usdS / worst.price)) : null;
         const volNeutralPnl = usdL * (best.expRetPct / 100) + usdS * (-worst.expRetPct / 100);
+        const thinWarn = [];
+        if (lighterOnly) {
+          const exL = lighterExec(best, hm), exS = lighterExec(worst, hm);
+          if (exL?.isThin) thinWarn.push(`⚠ Thin book ${best.ticker} ($${exL.minDepthK?.toFixed(1)}k)`);
+          if (exS?.isThin) thinWarn.push(`⚠ Thin book ${worst.ticker} ($${exS.minDepthK?.toFixed(1)}k)`);
+        }
         const sizingStr = (shL && shS)
-          ? `Vol-neutral $${(tradeSize / 1000).toFixed(0)}k: Long ${shL} sh ${best.ticker} (${Math.round(wL * 100)}%) / Short ${shS} sh ${worst.ticker} (${Math.round(wS * 100)}%) · Est. ${fmtUsd(volNeutralPnl)}`
+          ? `Vol-neutral $${(tradeSize / 1000).toFixed(0)}k: Long ${shL} sh ${best.ticker} (${Math.round(wL * 100)}%) / Short ${shS} sh ${worst.ticker} (${Math.round(wS * 100)}%) · Est. ${fmtUsd(volNeutralPnl)}${thinWarn.length ? " · " + thinWarn.join(" · ") : ""}`
           : `${best.ticker} (${fmtRet(best.expRetPct)}) vs ${worst.ticker} (${fmtRet(worst.expRetPct)})`;
         const scopePrefix = lighterOnly ? (freshOnly ? "Lighter Fresh Pair" : "Lighter Pair") : (freshOnly ? "Fresh Pair" : "Top Pair");
         document.getElementById("pair-kicker").textContent = `${scopePrefix} · ${hm.short}`;
@@ -1361,10 +1416,14 @@
         const timingBadge = a.timing?.tag
           ? `<span class="tag ${a.timing.cls}" title="5-day move Z-score: ${a.timing.z5 >= 0 ? "+" : ""}${a.timing.z5.toFixed(2)}σ">${a.timing.tag}</span>`
           : "";
+        const lExec = lighterExec(a, hm);
         const lighterBadge = a.lighter
-          ? `<span class="tag lighter" title="Tradable on Lighter (up to ${a.lighter.lev}x · Mark $${a.lighter.mark.toFixed(2)} · OI $${a.lighter.oiM.toFixed(2)}M)">Lighter ${a.lighter.lev}×</span>`
+          ? `<span class="tag lighter" title="Tradable on Lighter (up to ${a.lighter.lev}x · Mark $${a.lighter.mark.toFixed(2)} · Spr ${a.lighter.sprBps ?? "?"} bps · Fund ${lExec.frApr.toFixed(1)}% APR)">Lighter ${a.lighter.lev}×</span>`
           : "";
-        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}`;
+        const thinBadge = (lighterOnly && lExec?.isThin)
+          ? `<span class="tag chased" title="Thin Lighter top-5 L2 book: Bid $${a.lighter.bidK}k / Ask $${a.lighter.askK}k · Spread ${a.lighter.sprBps} bps">Thin Book</span>`
+          : "";
+        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}${thinBadge}`;
 
         const meta = document.createElement("div");
         meta.className = "meta-line";
@@ -1415,8 +1474,13 @@
           const chips = a.drivers.map((d) => `<span class="drv-chip ${d.val >= 0 ? "pos" : "neg"}">${d.sym} ${fmtFlow(d.val)}</span>`).join("");
           drvHtml = `<div class="drv-list"><span style="color:var(--dim)">${unanimous ? "Unanimous:" : "Mixed:"}</span>${chips}</div>`;
         }
-        const lighterInfo = a.lighter
-          ? `<span>Lighter: <strong>$${a.lighter.mark.toFixed(2)}</strong> · ${a.lighter.lev}× · 24h Vol $${a.lighter.volM.toFixed(2)}M · OI $${a.lighter.oiM.toFixed(2)}M</span>`
+        const lighterInfo = (a.lighter && lExec)
+          ? `<span>Lighter: <strong>$${a.lighter.mark.toFixed(2)}</strong> · ${a.lighter.lev}×` +
+            `${a.lighter.sprBps != null ? ` · Spr ${a.lighter.sprBps} bps` : ""}` +
+            `${a.lighter.bidK != null ? ` · L2 $${a.lighter.bidK}k/$${a.lighter.askK}k` : ""}` +
+            ` · Fund ${fmtRet(lExec.fundCarryPct)} (${lExec.frApr.toFixed(1)}% APR)` +
+            ` · <strong style="color:${lExec.netEdgePct > 0 ? "var(--buy)" : "var(--short)"}">Net Edge ${fmtRet(lExec.netEdgePct)}</strong>` +
+            ` · OI $${a.lighter.oiM.toFixed(2)}M</span>`
           : "";
         detMetrics.innerHTML =
           `<span>0.7–2.0× Band: <strong>${fmtRet(lo)} to ${fmtRet(hi)}</strong></span>` +
@@ -1428,7 +1492,7 @@
 
         const detBtns = document.createElement("div");
         detBtns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
-        if (a.lighter) {
+        if (a.lighter && lExec) {
           const tradeLink = document.createElement("a");
           tradeLink.className = "icon-btn auto-active";
           tradeLink.href = `https://app.lighter.xyz/trade/${encodeURIComponent(a.ticker)}`;
@@ -1436,6 +1500,18 @@
           tradeLink.rel = "noopener";
           tradeLink.textContent = `Trade ${a.ticker} on Lighter ↗`;
           detBtns.append(tradeLink);
+
+          const ticketBtn = document.createElement("button");
+          ticketBtn.type = "button";
+          ticketBtn.className = "icon-btn";
+          ticketBtn.textContent = "Copy Lighter Ticket";
+          ticketBtn.addEventListener("click", () => {
+            const side = a.expRetPct >= 0 ? "LONG" : "SHORT";
+            const sh = (tradeSize / a.lighter.mark).toFixed(2);
+            const ticket = `LIGHTER ${side} ${a.ticker} | $${tradeSize.toLocaleString("en-US")} (${sh} sh @ ~$${a.lighter.mark.toFixed(2)}, up to ${a.lighter.lev}x) | ${hm.short} Flow E[r]: ${fmtRet(a.expRetPct)} | ${hm.calDays}d Fund: ${fmtRet(lExec.fundCarryPct)} (${lExec.frApr.toFixed(1)}% APR) | Spr: ${a.lighter.sprBps ?? "?"} bps | Net Edge: ${fmtRet(lExec.netEdgePct)}${lExec.isThin ? " [THIN BOOK - USE LIMIT]" : ""}`;
+            navigator.clipboard?.writeText(ticket).then(() => showToast(`Copied Lighter ${side} ${a.ticker} ticket`));
+          });
+          detBtns.append(ticketBtn);
         }
         if (!a.custom && a.driver && mode !== "pair") {
           const drill = document.createElement("button");
@@ -1471,7 +1547,10 @@
 
         const toggleExpand = () => {
           if (expandedIds.has(a.id)) expandedIds.delete(a.id);
-          else expandedIds.add(a.id);
+          else {
+            expandedIds.add(a.id);
+            if (a.lighter && !a.lighter.liveBook) refreshLighterBook(a.ticker);
+          }
           const openNow = expandedIds.has(a.id);
           details.hidden = !openNow;
           main.setAttribute("aria-expanded", String(openNow));
