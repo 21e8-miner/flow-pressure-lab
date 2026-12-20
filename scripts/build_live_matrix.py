@@ -51,6 +51,7 @@ SSGA_FUNDS = [
 ]
 
 SSGA_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{sym}.xlsx"
+SSGA_NAVHIST_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/navhist-us-en-{sym}.xlsx"
 YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2mo&interval=1d"
 
 
@@ -96,6 +97,74 @@ def normalize_ticker(raw: str) -> str:
     if "." in t:
         t = t.replace(".", "-")
     return t
+
+
+def fetch_ssga_navhist(sym: str) -> dict:
+    """Fetch official SSGA daily NAV & Shares Outstanding to compute real primary-market flows."""
+    url = SSGA_NAVHIST_URL.format(sym=sym.lower())
+    raw = http_get(url, timeout=25)
+    rows = parse_xlsx_rows(raw)
+    hdr = next((i for i, r in enumerate(rows[:12]) if "Date" in r and "Shares Outstanding" in r), None)
+    if hdr is None:
+        raise ValueError(f"{sym}: navhist header not found")
+    cols = [c.strip() for c in rows[hdr]]
+    i_d, i_n, i_s = cols.index("Date"), cols.index("NAV"), cols.index("Shares Outstanding")
+    pts: list[tuple[str, float, float]] = []
+    for r in rows[hdr + 1 : hdr + 65]:
+        if len(r) <= max(i_d, i_n, i_s):
+            continue
+        try:
+            dt = datetime.strptime(r[i_d].strip(), "%d-%b-%Y").strftime("%Y-%m-%d")
+            nav = float(r[i_n])
+            sh = float(r[i_s])
+            if nav > 0 and sh > 0:
+                pts.append((dt, nav, sh))
+        except Exception:
+            continue
+    if len(pts) < 6:
+        raise ValueError(f"{sym}: insufficient navhist rows")
+    # Deduplicate by date and sort ascending
+    by_date = {dt: (dt, nav, sh) for dt, nav, sh in pts}
+    ordered = [by_date[k] for k in sorted(by_date)]
+
+    daily_flows: list[tuple[str, float]] = []
+    for k in range(1, len(ordered)):
+        _, nav0, sh0 = ordered[k - 1]
+        dt1, nav1, sh1 = ordered[k]
+        sr = sh1 / sh0
+        nr = nav1 / nav0
+        split_like = any(
+            abs(sr - f) < 0.04 * f and abs(nr - 1.0 / f) < 0.04 / f
+            for f in (2, 3, 4, 0.5, 1.0 / 3.0, 0.25)
+        )
+        flow_m = 0.0 if split_like else ((sh1 - sh0) * nav1) / 1e6
+        daily_flows.append((dt1, flow_m))
+
+    f1 = daily_flows[-1][1] if daily_flows else 0.0
+    f5 = sum(x[1] for x in daily_flows[-5:]) if len(daily_flows) >= 5 else sum(x[1] for x in daily_flows)
+    f20 = sum(x[1] for x in daily_flows[-20:]) if len(daily_flows) >= 20 else sum(x[1] for x in daily_flows)
+
+    # Trailing EWMA (half-life = 5 trading sessions) projected over next 5 trading days
+    decay = 0.5 ** (1.0 / 5.0)
+    w_sum = 0.0
+    ewma_daily = 0.0
+    recent = [x[1] for x in daily_flows[-20:]]
+    for idx, val in enumerate(reversed(recent)):
+        w = decay ** idx
+        ewma_daily += w * val
+        w_sum += w
+    ewma_5d = (ewma_daily / w_sum) * 5.0 if w_sum > 0 else f5
+
+    last_dt, last_nav, last_sh = ordered[-1]
+    aum_b = (last_nav * last_sh) / 1e9
+    return {
+        "flowAsOf": last_dt,
+        "aumB": round(aum_b, 2),
+        "flow1d": round(f1, 1),
+        "flow5d": round(f5, 1),
+        "flow20d": round(f20, 1),
+        "ewma5d": round(ewma_5d, 1),
+    }
 
 
 def fetch_ssga_fund(sym: str) -> dict:
@@ -214,20 +283,26 @@ def main() -> int:
     out_path = root / "data" / "live_matrix.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    print(f"Fetching {len(SSGA_FUNDS)} official SSGA daily holdings files...")
+    print(f"Fetching {len(SSGA_FUNDS)} official SSGA daily holdings & NAV/flow history files...")
     fund_results: dict[str, dict] = {}
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        futs = {ex.submit(fetch_ssga_fund, sym): (sym, label, group) for sym, label, group in SSGA_FUNDS}
+    nav_results: dict[str, dict] = {}
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        futs = {ex.submit(fetch_ssga_fund, sym): ("h", sym, label, group) for sym, label, group in SSGA_FUNDS}
+        futs.update({ex.submit(fetch_ssga_navhist, sym): ("n", sym, label, group) for sym, label, group in SSGA_FUNDS})
         for fut in as_completed(futs):
-            sym, label, group = futs[fut]
+            kind, sym, label, group = futs[fut]
             try:
                 res = fut.result()
-                res["label"] = label
-                res["group"] = group
-                fund_results[sym] = res
-                print(f"  OK {sym:5s}: {res['count']:3d} holdings (as of {res['asof']}, sum={res['weight_sum']:.3f})")
+                if kind == "h":
+                    res["label"] = label
+                    res["group"] = group
+                    fund_results[sym] = res
+                    print(f"  OK {sym:5s} holdings: {res['count']:3d} (as of {res['asof']}, sum={res['weight_sum']:.3f})")
+                else:
+                    nav_results[sym] = res
+                    print(f"  OK {sym:5s} flows:    AUM=${res['aumB']:5.1f}B  1D={res['flow1d']:+7.1f}M  5D={res['flow5d']:+8.1f}M  20D={res['flow20d']:+9.1f}M")
             except Exception as exc:
-                print(f"  FAIL {sym:5s}: {exc}", file=sys.stderr)
+                print(f"  FAIL {sym:5s} ({kind}): {exc}", file=sys.stderr)
 
     if "SPY" not in fund_results:
         print("FATAL: SPY holdings failed to download.", file=sys.stderr)
@@ -269,12 +344,19 @@ def main() -> int:
     for sym in ordered_funds:
         fr = fund_results[sym]
         st = mkt.get(sym, {})
+        nv = nav_results.get(sym, {})
         etfs_out.append({
             "sym": sym,
             "label": fr["label"],
             "group": fr["group"],
             "asof": fr["asof"],
+            "flowAsOf": nv.get("flowAsOf", fr["asof"]),
             "count": fr["count"],
+            "aumB": nv.get("aumB"),
+            "flow1d": nv.get("flow1d", 0.0),
+            "flow5d": nv.get("flow5d", 0.0),
+            "flow20d": nv.get("flow20d", 0.0),
+            "ewma5d": nv.get("ewma5d", 0.0),
             "price": st.get("price"),
             "ret1d": st.get("ret1d"),
             "ret5d": st.get("ret5d"),
@@ -317,16 +399,31 @@ def main() -> int:
             "w": w_map,
         })
 
-    # Determine canonical dates
+    # Determine canonical dates & gross non-SPY rotation flow wave totals ($M)
     asof_dates = [fund_results[s]["asof"] for s in ordered_funds if fund_results[s]["asof"]]
     holdings_asof = max(asof_dates) if asof_dates else ""
+    flow_dates = [nav_results[s]["flowAsOf"] for s in ordered_funds if s in nav_results]
+    flows_asof = max(flow_dates) if flow_dates else holdings_asof
     market_asof = mkt.get("SPY", {}).get("lastDate", "")
+
+    non_spy = [e for e in etfs_out if e["sym"] != "SPY"]
+    flow_summary = {
+        "gross1d": round(sum(abs(e["flow1d"]) for e in non_spy), 1),
+        "gross5d": round(sum(abs(e["flow5d"]) for e in non_spy), 1),
+        "gross20d": round(sum(abs(e["flow20d"]) for e in non_spy), 1),
+        "grossEwma5d": round(sum(abs(e["ewma5d"]) for e in non_spy), 1),
+        "spy1d": nav_results.get("SPY", {}).get("flow1d", 0.0),
+        "spy5d": nav_results.get("SPY", {}).get("flow5d", 0.0),
+        "spy20d": nav_results.get("SPY", {}).get("flow20d", 0.0),
+    }
 
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "holdings_asof": holdings_asof,
+        "flows_asof": flows_asof,
         "market_asof": market_asof,
-        "source_note": "Official SSGA daily holdings XLSX + Yahoo Finance 20-session split-adjusted ADV & volatility.",
+        "flow_summary": flow_summary,
+        "source_note": "Official SSGA daily holdings & NAV/shares-outstanding XLSX + Yahoo Finance 20d split-adjusted ADV & volatility.",
         "etfs": etfs_out,
         "stocks": stocks_out,
     }
