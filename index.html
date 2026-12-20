@@ -470,6 +470,36 @@
       color: var(--brand);
     }
 
+    .tag.fresh { background: var(--buy-bg); color: var(--buy); border: 1px solid rgba(61, 220, 151, 0.3); }
+    .tag.chased { background: var(--sell-bg); color: var(--sell); border: 1px solid rgba(245, 185, 81, 0.32); }
+
+    .drv-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .drv-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--input);
+    }
+    .drv-chip.pos { border-color: rgba(61, 220, 151, 0.35); color: var(--buy); }
+    .drv-chip.neg { border-color: rgba(244, 107, 107, 0.35); color: var(--short); }
+
+    .ledger-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      margin-bottom: 6px;
+    }
+
     .meta-line {
       margin-top: 3px;
       font-family: var(--font-mono);
@@ -685,6 +715,15 @@
           </div>
         </div>
         <div class="setting-item">
+          <span>Size:</span>
+          <div class="seg" role="group" aria-label="Trade notional size">
+            <button type="button" class="active" data-size="10000">$10k</button>
+            <button type="button" data-size="25000">$25k</button>
+            <button type="button" data-size="50000">$50k</button>
+            <button type="button" data-size="100000">$100k</button>
+          </div>
+        </div>
+        <div class="setting-item">
           <button type="button" id="btn-liq" class="toggle-btn active" title="Only stocks with 20d ADV >= $250M">Liquid ≥$250M: ON</button>
           <button type="button" id="btn-flowgate" class="toggle-btn active" title="Require real dollar pressure (>=0.20% of H-day ADV) to avoid vol-only noise">Real Flow Gate: ON</button>
         </div>
@@ -719,6 +758,7 @@
         <button type="button" class="f-pill" data-filter="BUY">BUY</button>
         <button type="button" class="f-pill" data-filter="SHORT">SHORT</button>
         <button type="button" class="f-pill" data-filter="SELL">SELL</button>
+        <button type="button" id="btn-fresh" class="f-pill" title="Show only FRESH setups where 5-day price has not yet chased the flow (|z5d| <= 0.55)">Fresh Only</button>
       </div>
       <div class="filter-right">
         <input id="search-in" class="search-in" type="search" placeholder="Search ticker / ETF..." aria-label="Filter ticker or ETF">
@@ -731,6 +771,16 @@
     <div id="more-row" class="more-row"></div>
 
     <!-- Bottom Collapsible Drawers -->
+    <details>
+      <summary>Live Paper-Trade Ledger (Forward Out-of-Sample Tracker)</summary>
+      <div class="drawer-body">
+        <p style="margin:0 0 9px;">
+          Every weekday after close, GitHub Actions logs the live Next-5D Top 5 BUY / SHORT calls and settles each snapshot once 5 trading sessions pass. Zero backfilled or cherry-picked history.
+        </p>
+        <div id="ledger-body">Loading forward signal ledger...</div>
+      </div>
+    </details>
+
     <details>
       <summary>How to Use This App (30-Second Guide)</summary>
       <div class="drawer-body">
@@ -817,7 +867,9 @@
     let toFund = "XSD";
     let pairAutoT = true;
     let mult = 1.2;
+    let tradeSize = 10000;
     let filter = "ALL";
+    let freshOnly = false;
     let liquidOnly = true;
     let flowGate = true;
     let visibleLimit = 12;
@@ -871,6 +923,21 @@
       if (a >= 0.35) return "MED";
       return "LOW";
     }
+
+    function timingStatus(signal, r5, vol) {
+      if (signal === "SELL" || !vol || vol <= 0) return { tag: "", z5: 0 };
+      const z5 = (r5 || 0) / (vol * Math.sqrt(5));
+      if (signal === "BUY") {
+        if (z5 <= 0.55) return { tag: "FRESH", cls: "fresh", z5 };
+        if (z5 > 1.25) return { tag: "CHASED", cls: "chased", z5 };
+        return { tag: "", cls: "", z5 };
+      }
+      if (z5 >= -0.55) return { tag: "FRESH", cls: "fresh", z5 };
+      if (z5 < -1.25) return { tag: "EXTENDED", cls: "chased", z5 };
+      return { tag: "", cls: "", z5 };
+    }
+
+    const fmtUsd = (v) => (v >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(v)).toLocaleString("en-US");
 
     function kyleImpactPct(deltaFlowM, advM, dailyVol, lambda) {
       if (!deltaFlowM || advM <= 0) return 0;
@@ -947,6 +1014,8 @@
         pairAutoT = false;
       }
       if (["0.7", "1.2", "2", "2.0"].includes(p.get("mult"))) mult = Number(p.get("mult"));
+      if (["10000", "25000", "50000", "100000"].includes(p.get("size"))) tradeSize = Number(p.get("size"));
+      if (p.get("fresh") === "1") freshOnly = true;
       if (p.get("liq") === "0") liquidOnly = false;
       if (p.get("gate") === "0") flowGate = false;
       if (fromFund === toFund) toFund = fromFund === "SPY" ? "XSD" : "SPY";
@@ -962,6 +1031,8 @@
       document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
       document.querySelectorAll("[data-horizon]").forEach((b) => b.classList.toggle("active", b.dataset.horizon === horizon));
       document.querySelectorAll("[data-mult]").forEach((b) => b.classList.toggle("active", Number(b.dataset.mult) === mult));
+      document.querySelectorAll("[data-size]").forEach((b) => b.classList.toggle("active", Number(b.dataset.size) === tradeSize));
+      document.getElementById("btn-fresh").classList.toggle("active", freshOnly);
 
       const liqBtn = document.getElementById("btn-liq");
       liqBtn.classList.toggle("active", liquidOnly);
@@ -1030,20 +1101,24 @@
         const nonSpy = matrix.etfs.filter((e) => e.sym !== "SPY");
         for (const s of matrix.stocks) {
           const wSpy = s.w.SPY || 0;
-          let netFlow = 0, topDriver = "", topContrib = 0;
+          let netFlow = 0;
+          const contribs = [];
           for (const e of nonSpy) {
             const f = Number(e[horizon] || 0);
             if (!f) continue;
             const c = f * ((s.w[e.sym] || 0) - wSpy);
             netFlow += c;
-            if (Math.abs(c) > Math.abs(topContrib)) { topContrib = c; topDriver = e.sym; }
+            if (Math.abs(c) >= 0.1) contribs.push({ sym: e.sym, val: c });
           }
           if (Math.abs(netFlow) < 0.25) continue;
+          contribs.sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
+          const topDriver = contribs[0] ? contribs[0].sym : "";
+          const topContrib = contribs[0] ? contribs[0].val : 0;
           const partPct = (Math.abs(netFlow) / (s.adv * days)) * 100;
           const expRet = kyleImpactPct(netFlow, s.adv, s.vol, mult);
           out.push({
             id: `auto_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
-            driver: topDriver, route: topDriver,
+            driver: topDriver, route: topDriver, drivers: contribs.slice(0, 3),
             price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
             deltaFlowM: netFlow, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(netFlow, s.adv, s.vol, 0.7),
@@ -1106,6 +1181,11 @@
 
       if (liquidOnly) all = all.filter((x) => x.custom || x.adv >= 250);
 
+      // Attach 5-day Fresh / Chased timing status to every row
+      for (const a of all) {
+        a.timing = timingStatus(a.signal, a.r5, a.vol);
+      }
+
       // Rank actionable BUY/SHORT alerts above flat SELL alerts, then by |E[r]|
       all.sort((a, b) => {
         const aAct = a.signal === "SELL" ? 0 : 1;
@@ -1115,9 +1195,10 @@
       });
       currentComputed = all;
 
-      const buys = all.filter((x) => x.signal === "BUY").sort((a, b) => b.expRetPct - a.expRetPct);
-      const shorts = all.filter((x) => x.signal === "SHORT").sort((a, b) => a.expRetPct - b.expRetPct);
-      const sells = all.filter((x) => x.signal === "SELL");
+      const pool = freshOnly ? all.filter((x) => x.timing.tag === "FRESH") : all;
+      const buys = pool.filter((x) => x.signal === "BUY").sort((a, b) => b.expRetPct - a.expRetPct);
+      const shorts = pool.filter((x) => x.signal === "SHORT").sort((a, b) => a.expRetPct - b.expRetPct);
+      const sells = pool.filter((x) => x.signal === "SELL");
 
       // Update filter pills with live counts
       document.querySelectorAll("[data-filter]").forEach((btn) => {
@@ -1129,32 +1210,46 @@
         else if (f === "SELL") btn.textContent = `SELL (${sells.length})`;
       });
 
-      // Top Pair Trade Banner (prefers real BUY + real SHORT!)
-      const best = buys[0] || [...all].sort((a, b) => b.expRetPct - a.expRetPct)[0];
-      const worst = shorts[0] || [...all].sort((a, b) => a.expRetPct - b.expRetPct)[0];
+      // Top Pair Trade Banner with Vol-Neutral Sizing (inverse 20d volatility)
+      const best = buys[0] || [...pool].sort((a, b) => b.expRetPct - a.expRetPct)[0];
+      const worst = shorts[0] || [...pool].sort((a, b) => a.expRetPct - b.expRetPct)[0];
       const banner = document.getElementById("pair-banner");
 
       if (mode === "twosided" && best) {
+        const sh = best.price ? Math.max(1, Math.round(tradeSize / best.price)) : null;
+        const pnl = tradeSize * (best.expRetPct / 100);
         document.getElementById("pair-kicker").textContent = `Top Two-Sided · ${hm.short}`;
         document.getElementById("pair-title").textContent = `BUY ${best.ticker} (${best.name})`;
-        document.getElementById("pair-desc").textContent = `${best.detail} · ${fmtFlow(best.deltaFlowM)} (${best.partPct.toFixed(2)}% of ${hm.days}d ADV)`;
+        document.getElementById("pair-desc").textContent =
+          `${best.detail}${sh ? ` · $${(tradeSize / 1000).toFixed(0)}k → ${sh} sh (${fmtUsd(pnl)} est.)` : ""}`;
         document.getElementById("pair-val").textContent = fmtRet(best.expRetPct);
         currentPairText = `[TWO-SIDED BUY | ${hm.short}] ${best.ticker} | E[r]: ${fmtRet(best.expRetPct)} | ${best.detail}`;
         banner.style.display = "flex";
       } else if (best && worst && best.ticker !== worst.ticker && worst.expRetPct < 0) {
         const spread = best.expRetPct - worst.expRetPct;
-        document.getElementById("pair-kicker").textContent = `Top Pair · ${hm.short}`;
+        const invL = best.vol > 0 ? 1 / best.vol : 1;
+        const invS = worst.vol > 0 ? 1 / worst.vol : 1;
+        const wL = invL / (invL + invS);
+        const wS = 1 - wL;
+        const usdL = tradeSize * wL;
+        const usdS = tradeSize * wS;
+        const shL = best.price ? Math.max(1, Math.round(usdL / best.price)) : null;
+        const shS = worst.price ? Math.max(1, Math.round(usdS / worst.price)) : null;
+        const volNeutralPnl = usdL * (best.expRetPct / 100) + usdS * (-worst.expRetPct / 100);
+        const sizingStr = (shL && shS)
+          ? `Vol-neutral $${(tradeSize / 1000).toFixed(0)}k: Long ${shL} sh ${best.ticker} (${Math.round(wL * 100)}%) / Short ${shS} sh ${worst.ticker} (${Math.round(wS * 100)}%) · Est. ${fmtUsd(volNeutralPnl)}`
+          : `${best.ticker} (${fmtRet(best.expRetPct)}) vs ${worst.ticker} (${fmtRet(worst.expRetPct)})`;
+        document.getElementById("pair-kicker").textContent = `${freshOnly ? "Fresh Pair" : "Top Pair"} · ${hm.short}`;
         document.getElementById("pair-title").textContent = `LONG ${best.ticker} / SHORT ${worst.ticker}`;
-        document.getElementById("pair-desc").textContent =
-          `${best.ticker} (${best.route} ${fmtRet(best.expRetPct)}, ${best.partPct.toFixed(2)}% ADV) vs ${worst.ticker} (${worst.route} ${fmtRet(worst.expRetPct)}, ${worst.partPct.toFixed(2)}% ADV)`;
+        document.getElementById("pair-desc").textContent = sizingStr;
         document.getElementById("pair-val").textContent = fmtRet(spread);
-        currentPairText = `[PAIR | ${hm.short}] LONG ${best.ticker} (${fmtRet(best.expRetPct)}) / SHORT ${worst.ticker} (${fmtRet(worst.expRetPct)}) | Spread: ${fmtRet(spread)}`;
+        currentPairText = `[PAIR | ${hm.short}] LONG ${best.ticker} (${fmtRet(best.expRetPct)}, ${Math.round(wL * 100)}%) / SHORT ${worst.ticker} (${fmtRet(worst.expRetPct)}, ${Math.round(wS * 100)}%) | Spread: ${fmtRet(spread)} | ${sizingStr}`;
         banner.style.display = "flex";
       } else {
         banner.style.display = "none";
       }
 
-      let visible = filter === "ALL" ? all : all.filter((x) => x.signal === filter);
+      let visible = filter === "ALL" ? pool : pool.filter((x) => x.signal === filter);
       if (q) {
         visible = visible.filter((x) =>
           x.ticker.toLowerCase().includes(q) ||
@@ -1196,7 +1291,10 @@
         const info = document.createElement("div");
         const top = document.createElement("div");
         top.className = "ticker-row";
-        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>`;
+        const timingBadge = a.timing?.tag
+          ? `<span class="tag ${a.timing.cls}" title="5-day move Z-score: ${a.timing.z5 >= 0 ? "+" : ""}${a.timing.z5.toFixed(2)}σ">${a.timing.tag}</span>`
+          : "";
+        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}`;
 
         const meta = document.createElement("div");
         meta.className = "meta-line";
@@ -1238,11 +1336,21 @@
         const hi = Math.max(a.lowRet, a.highRet);
         const detMetrics = document.createElement("div");
         detMetrics.className = "detail-metrics";
+        const posTxt = a.price
+          ? `<span>$${(tradeSize / 1000).toFixed(0)}k → <strong>${Math.max(1, Math.round(tradeSize / a.price))} sh</strong> (${fmtUsd(tradeSize * (Math.abs(a.expRetPct) / 100))} est.)</span>`
+          : "";
+        let drvHtml = `<span>${a.detail}</span>`;
+        if (a.drivers && a.drivers.length > 0) {
+          const unanimous = a.drivers.every((d) => (d.val >= 0) === (a.deltaFlowM >= 0));
+          const chips = a.drivers.map((d) => `<span class="drv-chip ${d.val >= 0 ? "pos" : "neg"}">${d.sym} ${fmtFlow(d.val)}</span>`).join("");
+          drvHtml = `<div class="drv-list"><span style="color:var(--dim)">${unanimous ? "Unanimous:" : "Mixed:"}</span>${chips}</div>`;
+        }
         detMetrics.innerHTML =
           `<span>0.7–2.0× Band: <strong>${fmtRet(lo)} to ${fmtRet(hi)}</strong></span>` +
+          posTxt +
           `<span>ADV: $${a.adv >= 1000 ? (a.adv / 1000).toFixed(1) + "B" : a.adv.toFixed(0) + "M"}/d</span>` +
           `<span>Vol: ${(a.vol * 100).toFixed(1)}%/d</span>` +
-          `<span>${a.detail}</span>`;
+          drvHtml;
 
         const detBtns = document.createElement("div");
         detBtns.style.cssText = "display:flex;gap:6px;";
@@ -1325,6 +1433,16 @@
       btn.addEventListener("click", () => { mult = Number(btn.dataset.mult); render(); });
     });
 
+    document.querySelectorAll("[data-size]").forEach((btn) => {
+      btn.addEventListener("click", () => { tradeSize = Number(btn.dataset.size); render(); });
+    });
+
+    document.getElementById("btn-fresh").addEventListener("click", () => {
+      freshOnly = !freshOnly;
+      visibleLimit = 12;
+      render();
+    });
+
     document.querySelectorAll("[data-filter]").forEach((btn) => {
       btn.addEventListener("click", () => { filter = btn.dataset.filter; visibleLimit = 12; render(); });
     });
@@ -1366,6 +1484,8 @@
       url.searchParams.set("mode", mode);
       url.searchParams.set("h", horizon);
       url.searchParams.set("mult", String(mult));
+      url.searchParams.set("size", String(tradeSize));
+      url.searchParams.set("fresh", freshOnly ? "1" : "0");
       url.searchParams.set("liq", liquidOnly ? "1" : "0");
       url.searchParams.set("gate", flowGate ? "1" : "0");
       url.searchParams.delete("src");
@@ -1431,7 +1551,7 @@
       customItems = [];
       saveCustom();
       mode = "auto"; horizon = "ewma5d"; fromFund = "SPY"; toFund = "XSD";
-      pairAutoT = true; mult = 1.2; filter = "ALL"; liquidOnly = true; flowGate = true;
+      pairAutoT = true; mult = 1.2; tradeSize = 10000; filter = "ALL"; freshOnly = false; liquidOnly = true; flowGate = true;
       visibleLimit = 12; expandedIds.clear(); searchEl.value = "";
       history.replaceState(null, "", location.pathname);
       render();
@@ -1452,12 +1572,37 @@
       else if (k === "x") { filter = "SHORT"; render(); }
     });
 
+    function renderLedger(data) {
+      const box = document.getElementById("ledger-body");
+      const entries = data?.entries || [];
+      if (!entries.length) {
+        box.textContent = "No snapshots logged yet.";
+        return;
+      }
+      box.replaceChildren();
+      for (const e of entries.slice(0, 10)) {
+        const row = document.createElement("div");
+        row.className = "ledger-row";
+        const pair = e.top_pair ? `${e.top_pair.long} / ${e.top_pair.short} (${fmtRet(e.top_pair.expected_spread_pct)})` : "—";
+        const status = e.settled_asof
+          ? `<span style="color:${e.ls_spread_pct >= 0 ? "var(--buy)" : "var(--short)"}">Settled ${e.settled_asof}: L/S ${fmtRet(e.ls_spread_pct)} · Hit ${e.hit_rate_pct}%</span>`
+          : `<span style="color:var(--brand)">Open · settles after 5 trading days</span>`;
+        row.innerHTML = `<span><strong>${e.asof}</strong> · ${e.buy_count} BUY / ${e.short_count} SHORT · Top Pair: ${pair}</span>${status}`;
+        box.append(row);
+      }
+    }
+
     fetch("data/live_matrix.json")
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then((data) => { matrix = data; hydrateFromUrl(); render(); })
       .catch((err) => {
         document.getElementById("data-provenance").textContent = "Failed to load live_matrix.json (" + err.message + ")";
       });
+
+    fetch("data/signal_history.json")
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(renderLedger)
+      .catch(() => { document.getElementById("ledger-body").textContent = "Forward ledger will appear after first scheduled run."; });
   </script>
 </body>
 </html>

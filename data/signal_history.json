@@ -1,0 +1,115 @@
+{
+  "methodology": "Forward-only Next-5D EWMA ledger (ADV >= $250M, >=0.20% 5d ADV gate, lambda=1.2x). Settled after >=5 trading days.",
+  "entries": [
+    {
+      "asof": "2026-12-18",
+      "flows_asof": "2026-12-17",
+      "gross_ewma5d_m": 8469.0,
+      "buy_count": 18,
+      "short_count": 30,
+      "top_pair": {
+        "long": "SITM",
+        "short": "SLB",
+        "long_wt": 0.234,
+        "short_wt": 0.766,
+        "expected_spread_pct": 1.97
+      },
+      "buys": [
+        {
+          "t": "SITM",
+          "entry": 175.14,
+          "er": 1.35,
+          "flowM": 4.5,
+          "part": 0.33,
+          "vol": 0.08773,
+          "driver": "XSD"
+        },
+        {
+          "t": "RGTI",
+          "entry": 13.21,
+          "er": 1.18,
+          "flowM": 3.7,
+          "part": 0.29,
+          "vol": 0.08114,
+          "driver": "XSD"
+        },
+        {
+          "t": "SMTC",
+          "entry": 125.22,
+          "er": 1.13,
+          "flowM": 3.8,
+          "part": 0.27,
+          "vol": 0.081,
+          "driver": "XSD"
+        },
+        {
+          "t": "MTSI",
+          "entry": 271.81,
+          "er": 1.04,
+          "flowM": 4.7,
+          "part": 0.27,
+          "vol": 0.07385,
+          "driver": "XSD"
+        },
+        {
+          "t": "MPWR",
+          "entry": 1537.67,
+          "er": 0.93,
+          "flowM": 13.3,
+          "part": 0.22,
+          "vol": 0.07401,
+          "driver": "XSD"
+        }
+      ],
+      "shorts": [
+        {
+          "t": "SLB",
+          "entry": 44.82,
+          "er": -0.62,
+          "flowM": -19.2,
+          "part": 0.73,
+          "vol": 0.02678,
+          "driver": "XLE"
+        },
+        {
+          "t": "BIIB",
+          "entry": 298.74,
+          "er": -0.61,
+          "flowM": -6.9,
+          "part": 0.28,
+          "vol": 0.04266,
+          "driver": "SPYG"
+        },
+        {
+          "t": "TRGP",
+          "entry": 305.66,
+          "er": -0.59,
+          "flowM": -19.1,
+          "part": 0.86,
+          "vol": 0.02376,
+          "driver": "XLE"
+        },
+        {
+          "t": "ETN",
+          "entry": 335.34,
+          "er": -0.55,
+          "flowM": -14.3,
+          "part": 0.28,
+          "vol": 0.03859,
+          "driver": "SPYG"
+        },
+        {
+          "t": "OKE",
+          "entry": 89.74,
+          "er": -0.55,
+          "flowM": -16.6,
+          "part": 1.04,
+          "vol": 0.02028,
+          "driver": "XLE"
+        }
+      ],
+      "settled_asof": null
+    }
+  ],
+  "updated_at_utc": "2026-12-20T00:16:04Z"
+}

@@ -4,6 +4,7 @@ __pycache__/
 *.egg-info/
 data/*
 !data/live_matrix.json
+!data/signal_history.json
 output/signal.csv
 output/research_weights.csv
 output/*diagnostics.json

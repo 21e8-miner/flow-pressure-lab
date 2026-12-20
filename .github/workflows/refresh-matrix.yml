@@ -24,14 +24,14 @@ jobs:
       - name: Build live 19-ETF holdings & 20d ADV matrix
         run: python3 scripts/build_live_matrix.py
 
-      - name: Commit updated live_matrix.json if changed
+      - name: Commit updated live matrix & forward ledger if changed
         run: |
-          if git diff --quiet data/live_matrix.json; then
-            echo "No matrix changes."
+          if git diff --quiet data/live_matrix.json data/signal_history.json; then
+            echo "No matrix or ledger changes."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/live_matrix.json
-          git commit -m "chore: refresh live SSGA 19-ETF holdings and 20d ADV matrix"
+          git add data/live_matrix.json data/signal_history.json
+          git commit -m "chore: refresh live SSGA 19-ETF matrix and settle forward signal ledger"
           git push

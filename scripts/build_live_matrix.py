@@ -431,7 +431,142 @@ def main() -> int:
     out_path.write_text(json.dumps(payload, separators=(",", ":")))
     size_kb = out_path.stat().st_size / 1024
     print(f"Wrote {out_path} ({len(etfs_out)} ETFs, {len(stocks_out)} stocks, {size_kb:.1f} KB)")
+
+    update_signal_ledger(root / "data" / "signal_history.json", payload)
     return 0
+
+
+def update_signal_ledger(ledger_path: Path, payload: dict) -> None:
+    """Append today's live Next-5D signals and settle prior entries after >=5 trading days.
+
+    True forward-only out-of-sample ledger: never backfills historical snapshots.
+    """
+    existing = {"methodology": "Forward-only Next-5D EWMA ledger (ADV >= $250M, >=0.20% 5d ADV gate, lambda=1.2x). Settled after >=5 trading days.", "entries": []}
+    if ledger_path.exists():
+        try:
+            existing = json.loads(ledger_path.read_text())
+        except Exception:
+            pass
+
+    entries: list[dict] = existing.get("entries") or []
+    asof = payload.get("market_asof") or payload.get("flows_asof")
+    if not asof:
+        return
+
+    prices_now = {s["t"]: s["p"] for s in payload["stocks"] if s.get("p")}
+
+    # Compute current Next-5D EWMA BUY/SHORT alerts (matching index.html exactly)
+    non_spy = [e for e in payload["etfs"] if e["sym"] != "SPY"]
+    buys, shorts = [], []
+    for s in payload["stocks"]:
+        if s["adv"] < 250:
+            continue
+        w_spy = s["w"].get("SPY", 0.0)
+        net = 0.0
+        lead, lead_c = "", 0.0
+        for e in non_spy:
+            f = float(e.get("ewma5d") or 0.0)
+            if not f:
+                continue
+            c = f * (s["w"].get(e["sym"], 0.0) - w_spy)
+            net += c
+            if abs(c) > abs(lead_c):
+                lead_c, lead = c, e["sym"]
+        if abs(net) < 0.25:
+            continue
+        part = (abs(net) / (s["adv"] * 5.0)) * 100.0
+        if part < 0.20:
+            continue
+        er = math.copysign(1.0, net) * 1.2 * s["vol"] * math.sqrt(abs(net) / s["adv"]) * 100.0
+        rec = {
+            "t": s["t"],
+            "entry": s["p"],
+            "er": round(er, 2),
+            "flowM": round(net, 1),
+            "part": round(part, 2),
+            "vol": round(s["vol"], 5),
+            "driver": lead,
+        }
+        if er >= 0.35:
+            buys.append(rec)
+        elif er <= -0.35:
+            shorts.append(rec)
+
+    buys.sort(key=lambda x: x["er"], reverse=True)
+    shorts.sort(key=lambda x: x["er"])
+
+    # Settle prior unsettled entries once >= 7 calendar days (~5 trading sessions) have elapsed
+    today_dt = datetime.strptime(asof, "%Y-%m-%d")
+    changed = not ledger_path.exists()
+    for ent in entries:
+        if ent.get("settled_asof"):
+            continue
+        try:
+            ent_dt = datetime.strptime(ent["asof"], "%Y-%m-%d")
+        except Exception:
+            continue
+        if (today_dt - ent_dt).days < 7:
+            continue
+        buy_rets, short_rets = [], []
+        for leg in ent.get("buys", []):
+            p1 = prices_now.get(leg["t"])
+            if p1 and leg.get("entry"):
+                leg["exit"] = p1
+                leg["realizedPct"] = round((p1 / leg["entry"] - 1.0) * 100.0, 2)
+                buy_rets.append(leg["realizedPct"])
+        for leg in ent.get("shorts", []):
+            p1 = prices_now.get(leg["t"])
+            if p1 and leg.get("entry"):
+                leg["exit"] = p1
+                leg["realizedPct"] = round((p1 / leg["entry"] - 1.0) * 100.0, 2)
+                short_rets.append(leg["realizedPct"])
+        if buy_rets or short_rets:
+            avg_b = sum(buy_rets) / len(buy_rets) if buy_rets else 0.0
+            avg_s = sum(short_rets) / len(short_rets) if short_rets else 0.0
+            ent["settled_asof"] = asof
+            ent["buy_avg_pct"] = round(avg_b, 2)
+            ent["short_avg_pct"] = round(avg_s, 2)
+            ent["ls_spread_pct"] = round(avg_b - avg_s, 2)
+            hits = sum(1 for r in buy_rets if r > 0) + sum(1 for r in short_rets if r < 0)
+            total = len(buy_rets) + len(short_rets)
+            ent["hit_rate_pct"] = round((hits / total) * 100.0, 1) if total else None
+            changed = True
+
+    # Record today's entry idempotently
+    if not any(e.get("asof") == asof for e in entries):
+        changed = True
+        top_pair = None
+        if buys and shorts:
+            b, sh = buys[0], shorts[0]
+            w_long = (1.0 / b["vol"]) / ((1.0 / b["vol"]) + (1.0 / sh["vol"])) if b["vol"] > 0 and sh["vol"] > 0 else 0.5
+            top_pair = {
+                "long": b["t"],
+                "short": sh["t"],
+                "long_wt": round(w_long, 3),
+                "short_wt": round(1.0 - w_long, 3),
+                "expected_spread_pct": round(b["er"] - sh["er"], 2),
+            }
+        entries.insert(0, {
+            "asof": asof,
+            "flows_asof": payload.get("flows_asof"),
+            "gross_ewma5d_m": payload.get("flow_summary", {}).get("grossEwma5d"),
+            "buy_count": len(buys),
+            "short_count": len(shorts),
+            "top_pair": top_pair,
+            "buys": buys[:5],
+            "shorts": shorts[:5],
+            "settled_asof": None,
+        })
+        # Keep most recent 60 trading sessions
+        entries = entries[:60]
+
+    if changed:
+        existing["updated_at_utc"] = payload["generated_at_utc"]
+        existing["entries"] = entries
+        ledger_path.write_text(json.dumps(existing, indent=2))
+        print(f"Updated forward signal ledger {ledger_path} ({len(entries)} snapshots)")
+    else:
+        print(f"Forward signal ledger unchanged ({len(entries)} snapshots)")
 
 
 if __name__ == "__main__":
