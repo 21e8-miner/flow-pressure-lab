@@ -4,23 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Flow Pressure Lab — Auto-Live Cross-ETF Trade Alerts (BUY / SELL / SHORT)</title>
-  <meta name="description" content="Auto-updated cross-ETF flow rotation trade alerts (BUY / SELL / SHORT) powered by official daily State Street primary-market creation/redemption flows over 1D, 5D, Next-5D EWMA, and 20D horizons.">
+  <title>Flow Pressure Alerts — Auto-Live Cross-ETF Trade Signals (BUY / SELL / SHORT)</title>
+  <meta name="description" content="Auto-updated cross-ETF rotation trade alerts (BUY / SELL / SHORT) driven by official daily State Street primary-market flows across 19 SPDR ETFs and 880+ US stocks.">
   <style>
     :root {
       color-scheme: dark;
       --bg: #060e19;
-      --surface: #0c1829;
-      --card: #102036;
-      --card-hover: #142844;
-      --input: #081220;
-      --border: #1e3450;
-      --border-strong: #32527a;
-      --text: #ecf3fc;
-      --muted: #99b0c8;
-      --dim: #6f88a3;
+      --surface: #0b1727;
+      --card: #0f1f34;
+      --card-hover: #142843;
+      --input: #08111f;
+      --border: #1d334f;
+      --border-strong: #315078;
+      --text: #edf4fc;
+      --muted: #98afc7;
+      --dim: #6e87a1;
       --brand: #54c1eb;
-      --brand-bg: rgba(84, 193, 235, 0.14);
+      --brand-bg: rgba(84, 193, 235, 0.15);
       --buy: #3ddc97;
       --buy-bg: rgba(61, 220, 151, 0.14);
       --buy-bd: rgba(61, 220, 151, 0.42);
@@ -30,7 +30,7 @@
       --short: #f46b6b;
       --short-bg: rgba(244, 107, 107, 0.15);
       --short-bd: rgba(244, 107, 107, 0.44);
-      --radius: 14px;
+      --radius: 12px;
       --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -40,12 +40,9 @@
     body {
       margin: 0;
       font-family: var(--font-sans);
-      background:
-        radial-gradient(960px 460px at 10% -12%, rgba(84, 193, 235, 0.12), transparent 60%),
-        radial-gradient(800px 420px at 90% -10%, rgba(61, 220, 151, 0.08), transparent 55%),
-        var(--bg);
+      background: radial-gradient(900px 420px at 12% -12%, rgba(84, 193, 235, 0.11), transparent 60%), var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.45;
       accent-color: var(--brand);
     }
 
@@ -54,45 +51,52 @@
     :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
     .wrap {
-      max-width: 1040px;
+      max-width: 980px;
       margin: 0 auto;
-      padding: 20px 18px 60px;
+      padding: 16px 16px 52px;
     }
 
-    /* Header */
+    /* Compact Header */
     .header {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 10px;
+      margin-bottom: 10px;
     }
 
-    .title-group h1 {
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    h1 {
       margin: 0;
-      font-size: clamp(22px, 3vw, 29px);
+      font-size: clamp(20px, 2.8vw, 26px);
       letter-spacing: -0.025em;
       line-height: 1.15;
     }
 
-    .subtitle {
-      margin: 4px 0 0;
-      font-size: 12.5px;
-      color: var(--muted);
+    .provenance {
+      font-size: 12px;
+      color: var(--dim);
+      font-family: var(--font-mono);
     }
 
     .header-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 7px;
+      gap: 6px;
       align-items: center;
     }
 
     .chip {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       padding: 5px 10px;
       border-radius: 999px;
       font-size: 11.5px;
@@ -103,224 +107,54 @@
       cursor: pointer;
     }
 
-    .chip:hover { border-color: var(--brand); color: var(--text); text-decoration: none; }
-
-    .chip.live {
-      background: var(--buy-bg);
-      border-color: var(--buy-bd);
-      color: var(--buy);
-    }
+    .chip:hover, .chip.active { border-color: var(--brand); color: var(--text); text-decoration: none; }
+    .chip.active { background: var(--brand-bg); }
+    .chip.live { background: var(--buy-bg); border-color: var(--buy-bd); color: var(--buy); }
 
     .dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
       background: var(--buy);
-      box-shadow: 0 0 8px var(--buy);
+      box-shadow: 0 0 6px var(--buy);
     }
 
-    /* Live Primary-Market Flow Ribbon */
-    .tape-wrap {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      overflow-x: auto;
-      padding: 8px 12px;
-      margin-bottom: 14px;
+    /* Unified Top Controls Bar */
+    .toolbar {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 11px;
-      scrollbar-width: thin;
-    }
-
-    .tape-label {
-      font-size: 10.5px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--dim);
-      white-space: nowrap;
-      padding-right: 4px;
-    }
-
-    .tape-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 9px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--input);
-      color: var(--text);
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      font-weight: 700;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: border-color 0.14s ease, background 0.14s ease;
-    }
-
-    .tape-pill:hover, .tape-pill.active {
-      border-color: var(--brand);
-      background: var(--brand-bg);
-    }
-
-    .tape-pill .up { color: var(--buy); }
-    .tape-pill .dn { color: var(--short); }
-
-    /* Top Pair Banner */
-    .pair-banner {
-      background: linear-gradient(135deg, rgba(16, 36, 61, 0.96), rgba(10, 23, 40, 0.96));
-      border: 1px solid var(--border-strong);
       border-radius: var(--radius);
-      padding: 13px 17px;
-      margin-bottom: 14px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      display: grid;
+      gap: 9px;
+    }
+
+    .toolbar-row {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px 12px;
     }
-
-    .pair-left { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-
-    .pair-kicker {
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
-      padding: 4px 8px;
-      border-radius: 6px;
-      background: var(--brand-bg);
-      color: var(--brand);
-    }
-
-    .pair-title { font-size: 15px; font-weight: 800; font-family: var(--font-mono); }
-    .pair-desc { font-size: 12px; color: var(--muted); }
-    .pair-right { display: flex; align-items: center; gap: 14px; }
-    .pair-spread { text-align: right; }
-    .pair-spread .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); }
-    .pair-spread .val { font-family: var(--font-mono); font-size: 20px; font-weight: 800; color: var(--buy); }
-
-    /* Controls Bar */
-    .controls {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 14px;
-      display: grid;
-      gap: 12px;
-    }
-
-    .ctrl-top-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.7fr);
-      gap: 14px;
-      align-items: end;
-    }
-
-    .ctrl-pair-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: 14px;
-      align-items: end;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-
-    .ctrl-pair-row[hidden] { display: none; }
-
-    @media (max-width: 820px) {
-      .ctrl-top-row, .ctrl-pair-row { grid-template-columns: 1fr; }
-    }
-
-    .ctrl-label {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .ctrl-val {
-      font-family: var(--font-mono);
-      font-size: 12.5px;
-      color: var(--brand);
-      text-transform: none;
-      letter-spacing: 0;
-    }
-
-    .auto-readout {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 9px;
-      background: var(--input);
-      border: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .auto-readout strong { color: var(--text); font-family: var(--font-mono); }
-
-    .pair-picker {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      gap: 6px;
-      align-items: center;
-    }
-
-    select {
-      width: 100%;
-      padding: 8px 9px;
-      border-radius: 8px;
-      border: 1px solid var(--border-strong);
-      background: var(--input);
-      color: var(--text);
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .flip-btn {
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border-strong);
-      background: var(--card);
-      color: var(--brand);
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .flip-btn:hover { background: var(--brand-bg); border-color: var(--brand); }
 
     .seg {
-      display: flex;
-      gap: 4px;
+      display: inline-flex;
+      gap: 3px;
       background: var(--input);
       padding: 3px;
       border-radius: 8px;
       border: 1px solid var(--border);
+      max-width: 100%;
     }
 
     .seg button {
-      flex: 1;
       border: none;
       background: transparent;
       color: var(--muted);
-      padding: 6px 6px;
+      padding: 6px 10px;
       border-radius: 6px;
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
@@ -331,28 +165,216 @@
       color: var(--text);
     }
 
-    input[type="range"] { width: 100%; cursor: pointer; margin: 5px 0 3px; }
+    .status-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 14px;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 7px;
+      border-top: 1px solid rgba(29, 51, 79, 0.7);
+    }
+
+    .status-line strong { color: var(--text); font-family: var(--font-mono); }
+
+    /* Single Pair Sub-row */
+    .pair-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 10px 14px;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .pair-row[hidden], .settings-panel[hidden], .status-line[hidden] { display: none; }
+
+    @media (max-width: 720px) {
+      .pair-row { grid-template-columns: 1fr; }
+    }
+
+    .pair-picker {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 6px;
+      align-items: center;
+    }
+
+    select {
+      width: 100%;
+      padding: 7px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--input);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .flip-btn {
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--card);
+      color: var(--brand);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .slider-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    input[type="range"] { width: 100%; cursor: pointer; margin: 0; }
 
     @supports not (accent-color: #54c1eb) {
       input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; }
       input[type="range"]::-webkit-slider-runnable-track {
-        height: 8px; border-radius: 4px;
-        background: linear-gradient(to right, var(--brand) var(--progress, 38%), #1f354e var(--progress, 38%));
+        height: 7px; border-radius: 4px;
+        background: linear-gradient(to right, var(--brand) var(--progress, 20%), #1f354e var(--progress, 20%));
       }
       input[type="range"]::-webkit-slider-thumb {
         -webkit-appearance: none; appearance: none;
-        width: 16px; height: 16px; border-radius: 50%; background: var(--brand); margin-top: -4px;
+        width: 15px; height: 15px; border-radius: 50%; background: var(--brand); margin-top: -4px;
       }
     }
 
-    /* Filter & Search Bar */
-    .filter-bar {
+    /* Collapsible Settings Row inside toolbar */
+    .settings-panel {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .setting-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .toggle-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--input);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toggle-btn.active {
+      border-color: var(--buy-bd);
+      background: var(--buy-bg);
+      color: var(--buy);
+    }
+
+    /* Official Flow Ribbon */
+    .tape-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      scrollbar-width: thin;
+    }
+
+    .tape-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--dim);
+      white-space: nowrap;
+      padding-right: 4px;
+    }
+
+    .tape-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--input);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .tape-pill:hover, .tape-pill.active { border-color: var(--brand); background: var(--brand-bg); }
+    .tape-pill .up { color: var(--buy); }
+    .tape-pill .dn { color: var(--short); }
+
+    /* Compact Top Pair Banner */
+    .pair-banner {
+      background: linear-gradient(135deg, rgba(16, 36, 61, 0.95), rgba(10, 22, 38, 0.95));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 10px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 12px;
+    }
+
+    .pair-left { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+
+    .pair-kicker {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: var(--brand-bg);
+      color: var(--brand);
+    }
+
+    .pair-title { font-size: 14.5px; font-weight: 800; font-family: var(--font-mono); }
+    .pair-desc { font-size: 12px; color: var(--muted); }
+    .pair-right { display: flex; align-items: center; gap: 12px; }
+    .pair-spread { font-family: var(--font-mono); font-size: 18px; font-weight: 800; color: var(--buy); }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
     }
 
     .filter-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -366,18 +388,18 @@
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
+      font-variant-numeric: tabular-nums;
     }
 
     .f-pill.active { border-color: var(--brand); background: var(--brand-bg); color: var(--text); }
     .f-pill[data-filter="BUY"].active { border-color: var(--buy-bd); background: var(--buy-bg); color: var(--buy); }
     .f-pill[data-filter="SELL"].active { border-color: var(--sell-bd); background: var(--sell-bg); color: var(--sell); }
     .f-pill[data-filter="SHORT"].active { border-color: var(--short-bd); background: var(--short-bg); color: var(--short); }
-    .f-pill.mode-pill.active { border-color: #a78bfa; background: rgba(167, 139, 250, 0.16); color: #ddd6fe; }
 
-    .filter-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .filter-right { display: flex; align-items: center; gap: 7px; }
 
     .search-in {
-      width: 155px;
+      width: 165px;
       padding: 6px 10px;
       border-radius: 8px;
       border: 1px solid var(--border-strong);
@@ -386,21 +408,15 @@
       font-size: 12px;
     }
 
-    .summary-counts { font-size: 11.5px; color: var(--dim); font-family: var(--font-mono); }
-
-    /* Alert Feed */
-    .alerts { display: grid; gap: 9px; margin-bottom: 14px; }
+    /* Alert Feed — Clean 2-Line Expandable Cards */
+    .alerts { display: grid; gap: 8px; margin-bottom: 12px; }
 
     .alert-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-left-width: 4px;
-      border-radius: 12px;
-      padding: 13px 16px;
-      display: grid;
-      grid-template-columns: 88px minmax(0, 1.4fr) minmax(175px, 0.85fr) auto;
-      gap: 13px;
-      align-items: center;
+      border-radius: 11px;
+      overflow: hidden;
       transition: background 0.14s ease, border-color 0.14s ease;
     }
 
@@ -409,31 +425,29 @@
     .alert-card.sig-SELL { border-left-color: var(--sell); }
     .alert-card.sig-SHORT { border-left-color: var(--short); }
 
-    @media (max-width: 720px) {
-      .alert-card { grid-template-columns: auto 1fr; gap: 10px 12px; }
-      .ret-box {
-        grid-column: 1 / -1;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding-top: 9px;
-        border-top: 1px solid rgba(255, 255, 255, 0.06);
-        text-align: left;
-      }
-      .card-actions { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
+    .card-main {
+      padding: 11px 14px;
+      display: grid;
+      grid-template-columns: 78px minmax(0, 1fr) auto auto;
+      gap: 12px;
+      align-items: center;
+      cursor: pointer;
     }
 
-    .badge-col { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+    @media (max-width: 640px) {
+      .card-main { grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px 10px; }
+      .card-actions { display: none; }
+    }
 
     .badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 12.5px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 12px;
       font-weight: 800;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.07em;
       text-transform: uppercase;
       border: 1px solid transparent;
       width: 100%;
@@ -443,58 +457,65 @@
     .badge.SELL { background: var(--sell-bg); border-color: var(--sell-bd); color: var(--sell); }
     .badge.SHORT { background: var(--short-bg); border-color: var(--short-bd); color: var(--short); }
 
-    .conv-tag { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
-
     .ticker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .ticker { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
-    .company { font-size: 12.5px; color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ticker { font-size: 16.5px; font-weight: 800; letter-spacing: -0.01em; }
+    .company { font-size: 12.5px; color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .tag {
       font-family: var(--font-mono);
       font-size: 10.5px;
-      padding: 2px 6px;
-      border-radius: 5px;
+      padding: 1px 6px;
+      border-radius: 4px;
       background: rgba(255, 255, 255, 0.06);
       color: var(--brand);
     }
 
-    .tag.sec { font-family: var(--font-sans); color: var(--muted); }
-
-    .price-line {
-      margin-top: 4px;
+    .meta-line {
+      margin-top: 3px;
       font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--muted);
+      font-size: 11.5px;
+      color: var(--dim);
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 4px 10px;
     }
 
-    .price-line .tgt { color: var(--text); font-weight: 700; }
-    .price-line .up { color: var(--buy); }
-    .price-line .dn { color: var(--short); }
-
-    .meter-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-    .meter-track { flex: 1; max-width: 190px; height: 5px; border-radius: 999px; background: #1a2f47; overflow: hidden; }
-    .meter-fill { height: 100%; border-radius: 999px; }
-    .meter-fill.BUY { background: var(--buy); }
-    .meter-fill.SELL { background: var(--sell); }
-    .meter-fill.SHORT { background: var(--short); }
-    .meter-lbl { font-family: var(--font-mono); font-size: 11px; color: var(--dim); }
+    .meta-line .tgt { color: var(--text); font-weight: 600; }
+    .meta-line .up { color: var(--buy); }
+    .meta-line .dn { color: var(--short); }
 
     .ret-box { text-align: right; }
-    .ret-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dim); }
-    .ret-val { font-family: var(--font-mono); font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.12; }
+    .ret-val { font-family: var(--font-mono); font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
     .ret-val.pos { color: var(--buy); }
     .ret-val.flat { color: var(--sell); }
     .ret-val.neg { color: var(--short); }
-    .ret-band { font-family: var(--font-mono); font-size: 11px; color: var(--dim); margin-top: 2px; }
-    .flow-sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+    .ret-sub { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-    .card-actions { display: flex; flex-direction: column; gap: 6px; }
+    .card-details {
+      padding: 9px 14px 11px;
+      border-top: 1px solid rgba(29, 51, 79, 0.75);
+      background: rgba(8, 17, 31, 0.55);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card-details[hidden] { display: none; }
+
+    .detail-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
 
     .icon-btn {
-      padding: 6px 9px;
+      padding: 5px 9px;
       border-radius: 7px;
       border: 1px solid var(--border);
       background: var(--input);
@@ -508,20 +529,20 @@
     .icon-btn:hover { border-color: var(--brand); color: var(--text); }
     .icon-btn.auto-active { border-color: var(--buy-bd); color: var(--buy); background: var(--buy-bg); }
 
-    .more-row { display: flex; justify-content: center; margin-bottom: 18px; }
+    .more-row { display: flex; justify-content: center; margin-bottom: 16px; }
 
-    /* Drawers */
+    /* Bottom Drawers */
     details {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      margin-bottom: 11px;
+      margin-bottom: 9px;
       overflow: hidden;
     }
 
     summary {
-      padding: 12px 17px;
-      font-size: 13px;
+      padding: 11px 15px;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       list-style: none;
@@ -532,182 +553,210 @@
     }
 
     summary::-webkit-details-marker { display: none; }
-    summary::after { content: "+"; font-family: var(--font-mono); font-size: 16px; color: var(--brand); }
+    summary::after { content: "+"; font-family: var(--font-mono); font-size: 15px; color: var(--brand); }
     details[open] summary::after { content: "−"; }
     details[open] summary { border-bottom: 1px solid var(--border); }
-    .drawer-body { padding: 14px 17px; }
+    .drawer-body { padding: 13px 15px; font-size: 12.5px; color: var(--muted); }
 
-    .custom-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end; }
-    @media (max-width: 740px) { .custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
 
-    .field label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+    .guide-card {
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+
+    .guide-card strong { display: block; color: var(--text); margin-bottom: 3px; font-size: 12.5px; }
+
+    .custom-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; align-items: end; }
+    @media (max-width: 720px) { .custom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    .field label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 3px; }
     .field input {
-      width: 100%; padding: 8px 9px; border-radius: 7px;
+      width: 100%; padding: 7px 8px; border-radius: 7px;
       border: 1px solid var(--border-strong); background: var(--input);
-      color: var(--text); font-family: var(--font-mono); font-size: 12.5px;
+      color: var(--text); font-family: var(--font-mono); font-size: 12px;
     }
 
     .btn {
-      padding: 8px 13px; border-radius: 8px;
+      padding: 7px 12px; border-radius: 8px;
       border: 1px solid var(--border-strong); background: var(--card);
-      color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+      color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
     }
 
     .btn:hover { border-color: var(--brand); }
     .btn-primary { background: var(--brand); border-color: var(--brand); color: #041322; }
 
-    .links-row { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 12.5px; margin-top: 10px; }
+    .links-row { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; margin-top: 8px; }
 
     .footer {
-      margin-top: 20px;
-      padding-top: 14px;
+      margin-top: 16px;
+      padding-top: 12px;
       border-top: 1px solid var(--border);
       font-size: 11.5px;
       color: var(--dim);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
 
     .toast {
-      position: fixed; bottom: 20px; right: 20px;
+      position: fixed; bottom: 18px; right: 18px;
       background: #102a45; border: 1px solid var(--brand); color: var(--text);
-      padding: 10px 15px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      padding: 9px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
       opacity: 0; transform: translateY(10px); pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.18s ease; z-index: 99;
+      transition: opacity 0.16s ease, transform 0.16s ease; z-index: 99;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
   </style>
 </head>
 <body>
   <div class="wrap">
+    <!-- Compact Single-Line Header -->
     <header class="header">
-      <div class="title-group">
-        <h1>Flow Pressure Trade Alerts</h1>
-        <p id="data-provenance" class="subtitle">Loading official daily State Street primary-market flows &amp; 19-ETF matrix...</p>
+      <div class="title-row">
+        <h1>Flow Pressure Alerts</h1>
+        <span id="data-provenance" class="provenance">Loading SSGA data...</span>
       </div>
       <div class="header-actions">
-        <button type="button" id="btn-share" class="chip">Share Scenario</button>
-        <a class="chip live" href="https://www.solactive.com/index/DE000SL0WXW4/" target="_blank" rel="noopener"><span class="dot" aria-hidden="true"></span>.SUPA500N Live</a>
-        <a class="chip" href="https://github.com/21e8-miner/flow-pressure-lab" target="_blank" rel="noopener">Auto-Refreshed Daily ↗</a>
+        <button type="button" id="btn-settings" class="chip" aria-expanded="false">Settings ⚙</button>
+        <button type="button" id="btn-share" class="chip">Share</button>
+        <a class="chip live" href="https://www.solactive.com/index/DE000SL0WXW4/" target="_blank" rel="noopener"><span class="dot" aria-hidden="true"></span>.SUPA500N</a>
       </div>
     </header>
 
-    <!-- Real Observed Primary-Market Flow Ribbon -->
-    <div class="tape-wrap" aria-label="Official primary-market ETF creation and redemption flows">
-      <span id="ribbon-label" class="tape-label">Official Flows (Next 5D EWMA):</span>
-      <div id="tape-ribbon" style="display:flex;gap:6px;"></div>
+    <!-- Unified Compact Controls: Mode + Horizon + Collapsible Settings -->
+    <section class="toolbar" aria-label="Scanner mode and horizon">
+      <div class="toolbar-row">
+        <div class="seg" role="group" aria-label="Scanner mode">
+          <button type="button" class="active" data-mode="auto">Live 19-ETF</button>
+          <button type="button" data-mode="pair">Single Pair</button>
+          <button type="button" data-mode="twosided">Two-Sided</button>
+        </div>
+
+        <div class="seg" role="group" aria-label="Time horizon">
+          <button type="button" class="active" data-horizon="ewma5d">Next 5D</button>
+          <button type="button" data-horizon="flow1d">1D</button>
+          <button type="button" data-horizon="flow5d">5D</button>
+          <button type="button" data-horizon="flow20d">20D</button>
+        </div>
+      </div>
+
+      <!-- Status strip for Live 19-ETF & Two-Sided -->
+      <div id="status-line" class="status-line">
+        <span id="wave-summary">Loading primary-market flow wave...</span>
+        <span id="spy-summary">SPY: —</span>
+      </div>
+
+      <!-- Single Pair controls (only visible in Single Pair mode) -->
+      <div id="pair-row" class="pair-row" hidden>
+        <div class="pair-picker">
+          <select id="sel-from" aria-label="Source ETF"></select>
+          <button type="button" id="btn-flip" class="flip-btn" title="Flip direction (F)">⇄</button>
+          <select id="sel-to" aria-label="Destination ETF"></select>
+        </div>
+        <div class="slider-wrap">
+          <div class="slider-head">
+            <label for="flow-slider">Flow Wave (<em>T</em>)</label>
+            <span style="display:flex;align-items:center;gap:6px;">
+              <strong id="flow-val" style="color:var(--brand);font-family:var(--font-mono);">$200M</strong>
+              <button type="button" id="btn-auto-t" class="icon-btn auto-active" style="padding:2px 6px;font-size:10.5px;">Auto T</button>
+            </span>
+          </div>
+          <input id="flow-slider" type="range" min="50" max="8000" step="50" value="200">
+        </div>
+      </div>
+
+      <!-- Collapsible Settings Panel -->
+      <div id="settings-panel" class="settings-panel" hidden>
+        <div class="setting-item">
+          <span>Impact (λ):</span>
+          <div class="seg" role="group" aria-label="Market impact elasticity">
+            <button type="button" data-mult="0.7">0.7×</button>
+            <button type="button" class="active" data-mult="1.2">1.2×</button>
+            <button type="button" data-mult="2.0">2.0×</button>
+          </div>
+        </div>
+        <div class="setting-item">
+          <button type="button" id="btn-liq" class="toggle-btn active" title="Only stocks with 20d ADV >= $250M">Liquid ≥$250M: ON</button>
+          <button type="button" id="btn-flowgate" class="toggle-btn active" title="Require real dollar pressure (>=0.20% of H-day ADV) to avoid vol-only noise">Real Flow Gate: ON</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Official SSGA Flow Ribbon -->
+    <div class="tape-wrap" aria-label="Official State Street primary-market flows">
+      <span id="ribbon-label" class="tape-label">SSGA Flows (Next 5D):</span>
+      <div id="tape-ribbon" style="display:flex;gap:5px;"></div>
     </div>
 
-    <!-- Top Market-Neutral Pair Trade Banner -->
+    <!-- Compact Top Pair Trade Banner -->
     <section id="pair-banner" class="pair-banner" aria-label="Top market-neutral pair trade">
       <div class="pair-left">
-        <span class="pair-kicker" id="pair-kicker">Top Live Pair Trade</span>
+        <span id="pair-kicker" class="pair-kicker">Top Pair</span>
         <div>
           <div id="pair-title" class="pair-title">Loading...</div>
-          <div id="pair-desc" class="pair-desc">Market-neutral cross-ETF flow asymmetry</div>
+          <div id="pair-desc" class="pair-desc">Flow-gated market-neutral spread</div>
         </div>
       </div>
       <div class="pair-right">
-        <div class="pair-spread">
-          <div id="pair-spread-lbl" class="lbl">Next 5D Spread</div>
-          <div id="pair-val" class="val">—</div>
-        </div>
+        <span id="pair-val" class="pair-spread">—</span>
         <button type="button" id="btn-copy-pair" class="icon-btn">Copy Pair</button>
       </div>
     </section>
 
-    <!-- Controls: Mode + Time Horizon + Impact -->
-    <section class="controls" aria-label="Flow mode and time horizon controls">
-      <div class="ctrl-top-row">
-        <div>
-          <div class="ctrl-label"><span>Flow Wave Source (<em>T</em>)</span></div>
-          <div class="seg" role="group" aria-label="Flow source mode">
-            <button type="button" class="active" data-source="auto">Auto Live (19 ETFs)</button>
-            <button type="button" data-source="pair">Single Pair</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="ctrl-label">
-            <span>Time Period / Forecast Horizon</span>
-            <span id="horizon-note" class="ctrl-val">Next 5 trading days</span>
-          </div>
-          <div class="seg" role="group" aria-label="Flow time period">
-            <button type="button" class="active" data-horizon="ewma5d">Next 5D (EWMA)</button>
-            <button type="button" data-horizon="flow1d">1D</button>
-            <button type="button" data-horizon="flow5d">5D (1W)</button>
-            <button type="button" data-horizon="flow20d">20D (1M)</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="ctrl-label"><span>Impact (&lambda;)</span></div>
-          <div class="seg" role="group" aria-label="Market impact elasticity">
-            <button type="button" data-mult="0.7">0.7&times;</button>
-            <button type="button" class="active" data-mult="1.2">1.2&times;</button>
-            <button type="button" data-mult="2.0">2.0&times;</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Auto Live Summary Strip -->
-      <div id="auto-summary" class="auto-readout">
-        <span id="auto-wave-text">Auto-computed primary-market rotation wave: loading...</span>
-        <span id="auto-spy-text">SPY Flow: —</span>
-      </div>
-
-      <!-- Single Pair Scenario Controls (shown only in Single Pair mode) -->
-      <div id="pair-controls" class="ctrl-pair-row" hidden>
-        <div>
-          <div class="ctrl-label">
-            <span>Pair Rotation (Source &rarr; Dest)</span>
-            <span id="pair-count-note" class="ctrl-val">342 ETF pairs</span>
-          </div>
-          <div class="pair-picker">
-            <select id="sel-from" aria-label="Source ETF"></select>
-            <button type="button" id="btn-flip" class="flip-btn" title="Flip direction (F)">⇄</button>
-            <select id="sel-to" aria-label="Destination ETF"></select>
-          </div>
-        </div>
-
-        <div>
-          <div class="ctrl-label">
-            <label for="flow-slider">Pair Flow Wave (<em>T</em>)</label>
-            <span style="display:flex;align-items:center;gap:6px;">
-              <span id="flow-val" class="ctrl-val">$500M</span>
-              <button type="button" id="btn-auto-t" class="icon-btn auto-active" style="padding:2px 7px;font-size:10.5px;">Auto T</button>
-            </span>
-          </div>
-          <input id="flow-slider" type="range" min="50" max="8000" step="50" value="500">
-        </div>
-      </div>
-    </section>
-
-    <!-- Filter & Search Bar -->
+    <!-- Minimal Filter Bar -->
     <div class="filter-bar">
       <div class="filter-left" role="group" aria-label="Signal filters">
         <button type="button" class="f-pill active" data-filter="ALL">All</button>
         <button type="button" class="f-pill" data-filter="BUY">BUY</button>
-        <button type="button" class="f-pill" data-filter="SELL">SELL</button>
         <button type="button" class="f-pill" data-filter="SHORT">SHORT</button>
-        <button type="button" id="btn-liq" class="f-pill active" title="Filter for liquid institutional stocks (20d ADV >= $250M)">Liquid &ge;$250M</button>
-        <button type="button" id="btn-twosided" class="f-pill mode-pill" title="Walmart Effect: S&P 500 stocks supported in both SPY inflows and defensive XLP/XLU/XLV shifts">Two-Sided Support</button>
+        <button type="button" class="f-pill" data-filter="SELL">SELL</button>
       </div>
       <div class="filter-right">
-        <input id="search-in" class="search-in" type="search" placeholder="Filter ticker / sector..." aria-label="Filter ticker or sector">
-        <span id="summary-counts" class="summary-counts"></span>
+        <input id="search-in" class="search-in" type="search" placeholder="Search ticker / ETF..." aria-label="Filter ticker or ETF">
         <button type="button" id="btn-csv" class="icon-btn">CSV</button>
       </div>
     </div>
 
+    <!-- Main Trade Alerts Feed -->
     <main id="alert-feed" class="alerts" aria-live="polite"></main>
     <div id="more-row" class="more-row"></div>
 
+    <!-- Bottom Collapsible Drawers -->
     <details>
-      <summary>Add Custom Trade Alert Scenario (Saved Locally)</summary>
+      <summary>How to Use This App (30-Second Guide)</summary>
+      <div class="drawer-body">
+        <div class="guide-grid">
+          <div class="guide-card">
+            <strong>1. Live 19-ETF (Default)</strong>
+            Combines actual daily SSGA creations/redemptions across all 18 sector/style SPDRs vs SPY. Click any alert card to expand its volatility, ADV, and 0.7×–2.0× return band.
+          </div>
+          <div class="guide-card">
+            <strong>2. Single Pair</strong>
+            Click any ETF in the top flow ribbon (or switch to Single Pair) to isolate one rotation. <em>Auto T</em> matches observed SSGA flow; drag the slider to stress-test larger waves.
+          </div>
+          <div class="guide-card">
+            <strong>3. Two-Sided Support</strong>
+            Tests the "Walmart effect": S&amp;P 500 stocks receiving positive demand from both broad SPY inflows and defensive shifts into XLP, XLU, or XLV.
+          </div>
+          <div class="guide-card">
+            <strong>4. Real Flow Gate (ON)</strong>
+            Filters out ultra-volatile stocks with tiny dollar flow (&lt;0.20% of H-day ADV) so top BUY/SHORT calls reflect genuine institutional flow pressure. Toggle in ⚙ Settings.
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Add Custom Trade Alert (Saved Locally)</summary>
       <div class="drawer-body">
         <form id="custom-form" class="custom-grid">
           <div class="field"><label for="c-ticker">Ticker</label><input id="c-ticker" placeholder="MU" maxlength="10" required></div>
@@ -716,7 +765,7 @@
           <div class="field"><label for="c-wfrom">From Wt %</label><input id="c-wfrom" type="number" step="0.01" min="0" max="100" placeholder="1.50" required></div>
           <div class="field"><label for="c-wto">To Wt %</label><input id="c-wto" type="number" step="0.01" min="0" max="100" placeholder="8.05" required></div>
           <div class="field"><label for="c-adv">ADV ($M)</label><input id="c-adv" type="number" step="10" min="5" value="2500" required></div>
-          <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
+          <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;margin-top:2px;">
             <button type="submit" class="btn btn-primary">+ Add Custom Alert</button>
             <button type="button" id="btn-reset" class="btn">Reset Defaults</button>
           </div>
@@ -725,34 +774,28 @@
     </details>
 
     <details>
-      <summary>Automated Flow Math, Horizon Scaling, SUPA500 Index &amp; Archived Reports</summary>
-      <div class="drawer-body" style="font-size:13px; color:var(--muted);">
+      <summary>Formula, Daily Refresh &amp; Archived v0.1–v0.7 Reports</summary>
+      <div class="drawer-body">
         <p style="margin:0 0 8px;">
-          <strong>Automated Primary-Market Flows:</strong> Every weekday at <code>22:30 UTC</code> (5:30 PM ET), GitHub Actions downloads official State Street daily <code>navhist</code> (Shares Outstanding &times; NAV) and <code>holdings</code> XLSX files for all 19 SPDR ETFs. Daily creation/redemption flows <code>F<sub>f,t</sub> = &Delta;Shares<sub>f,t</sub> &times; NAV<sub>f,t</sub></code> are split-guarded and aggregated over <strong>1D</strong>, <strong>5D (1W)</strong>, <strong>20D (1M)</strong>, and a 5-day half-life <strong>EWMA Next-5D projection</strong>.
-        </p>
-        <p style="margin:0 0 8px;">
-          <strong>Multi-ETF Substitution &amp; Horizon-Consistent Kyle Impact:</strong>
-          In <em>Auto Live (19 ETFs)</em> mode, net substitution pressure is <code>&Delta;D<sub>i</sub>(H) = &Sigma;<sub>f&ne;SPY</sub> F<sub>f</sub>(H) &middot; (w<sub>i,f</sub> &minus; w<sub>i,SPY</sub>)</code>.
-          Over an <code>H</code>-trading-day horizon (volatility <code>&sigma;&radic;H</code>, liquidity <code>H&middot;ADV</code>), square-root market impact is
-          <code>E[r<sub>i</sub>(H)] = sign(&Delta;D<sub>i</sub>) &middot; &lambda; &middot; &sigma;<sub>i,daily</sub> &middot; &radic;(|&Delta;D<sub>i</sub>(H)| / ADV<sub>i</sub>)</code>.
-          Thresholds: <code>&ge; +0.35%</code> &rarr; <strong style="color:var(--buy);">BUY</strong>,
-          <code>&le; &minus;0.35%</code> &rarr; <strong style="color:var(--short);">SHORT</strong>,
-          between &minus;0.35% and +0.35% &rarr; <strong style="color:var(--sell);">SELL</strong>.
+          <strong>Daily Automation:</strong> Weekdays at <code>22:30 UTC</code> (5:30 PM ET), GitHub Actions fetches official SSGA daily holdings &amp; shares-outstanding history for 19 SPDR ETFs plus Yahoo 20d split-adjusted ADV &amp; volatility.
+          <strong>Impact Model:</strong> <code>E[rᵢ] = sign(ΔDᵢ) · λ · σ_daily · √(|ΔDᵢ| / ADVᵢ)</code>.
+          <strong>Signal Gate:</strong> <code>BUY</code> requires <code>E[r] ≥ +0.35%</code>, <code>SHORT</code> requires <code>E[r] ≤ −0.35%</code>, and when <em>Real Flow Gate</em> is ON, both also require participation <code>≥ 0.20%</code> of H-day ADV (<code>0.15%</code> on 20D).
         </p>
         <div class="links-row">
           <a href="data/live_matrix.json">Live Matrix JSON</a>
           <a href="output/v07_rotation_report.html">v0.7 Rotation Report</a>
-          <a href="output/rotation_exposure.csv">Dec 16 Sourced CSV</a>
-          <a href="output/v06_tier1_filing_flow.html">v0.6 Filing &amp; Flow Test</a>
-          <a href="https://github.com/21e8-miner/flow-pressure-lab/actions" target="_blank" rel="noopener">Daily Refresh Actions ↗</a>
-          <a href="https://github.com/21e8-miner/flow-pressure-lab/blob/main/docs/V07_SUPA_AND_ROTATION.md" target="_blank" rel="noopener">Methodology (MD) ↗</a>
+          <a href="output/rotation_exposure.csv">Dec 16 CSV</a>
+          <a href="output/v06_tier1_filing_flow.html">v0.6 Filing Test</a>
+          <a href="https://github.com/21e8-miner/flow-pressure-lab" target="_blank" rel="noopener">GitHub Repo ↗</a>
+          <a href="https://github.com/21e8-miner/flow-pressure-lab/actions" target="_blank" rel="noopener">Daily Actions ↗</a>
+          <a href="https://github.com/21e8-miner/flow-pressure-lab/blob/main/docs/V07_SUPA_AND_ROTATION.md" target="_blank" rel="noopener">Methodology ↗</a>
         </div>
       </div>
     </details>
 
     <footer class="footer">
-      <div><strong>Research-only disclaimer:</strong> Automated public replication using official SSGA daily shares-outstanding &amp; holdings files plus Yahoo Finance 20d ADV/vol. Expected returns are model-implied flow-impact scenarios, not guaranteed alpha or investment advice.</div>
-      <div>Shortcuts: <code>1</code> Next 5D · <code>2</code> 1D · <code>3</code> 5D · <code>4</code> 20D · <code>A/B/S/X</code> filters</div>
+      <div><strong>Research only:</strong> Official SSGA flows/holdings + Yahoo 20d ADV/vol. Expected returns are scenario impact estimates, not investment advice.</div>
+      <div>Keys: <code>1–4</code> horizon · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
     </footer>
   </div>
 
@@ -760,15 +803,15 @@
 
   <script>
     const STORAGE_KEY = "fpl_custom_alerts_v2";
-    const HORIZON_META = {
-      ewma5d: { label: "Next 5D (EWMA)", short: "Next 5D", days: 5, grossKey: "grossEwma5d", spyKey: "spy5d", desc: "Next 5 trading days (trailing 5d half-life EWMA persistence)" },
-      flow1d: { label: "1D Session", short: "1D", days: 1, grossKey: "gross1d", spyKey: "spy1d", desc: "Latest 1 trading day official SSGA creations/redemptions" },
-      flow5d: { label: "5D (1 Week)", short: "5D", days: 5, grossKey: "gross5d", spyKey: "spy5d", desc: "Cumulative 5-trading-day (1 week) official SSGA flow wave" },
-      flow20d: { label: "20D (1 Month)", short: "20D", days: 20, grossKey: "gross20d", spyKey: "spy20d", desc: "Cumulative 20-trading-day (1 month) official SSGA flow wave" }
+    const HORIZONS = {
+      ewma5d: { short: "Next 5D", days: 5, grossKey: "grossEwma5d", minPart: 0.20, desc: "EWMA 5d projection" },
+      flow1d: { short: "1D", days: 1, grossKey: "gross1d", minPart: 0.20, desc: "Latest session" },
+      flow5d: { short: "5D", days: 5, grossKey: "gross5d", minPart: 0.20, desc: "1-week cumulative" },
+      flow20d: { short: "20D", days: 20, grossKey: "gross20d", minPart: 0.15, desc: "1-month cumulative" }
     };
 
     let matrix = null;
-    let sourceMode = "auto"; // "auto" (all 19 ETFs live) | "pair" (single pair)
+    let mode = "auto";       // auto | pair | twosided
     let horizon = "ewma5d";  // ewma5d | flow1d | flow5d | flow20d
     let fromFund = "SPY";
     let toFund = "XSD";
@@ -776,8 +819,9 @@
     let mult = 1.2;
     let filter = "ALL";
     let liquidOnly = true;
-    let twoSidedMode = false;
-    let visibleLimit = 15;
+    let flowGate = true;
+    let visibleLimit = 12;
+    let expandedIds = new Set();
     let customItems = [];
     let currentComputed = [];
     let currentPairText = "";
@@ -793,7 +837,6 @@
     const flowValEl = document.getElementById("flow-val");
     const feedEl = document.getElementById("alert-feed");
     const moreEl = document.getElementById("more-row");
-    const countsEl = document.getElementById("summary-counts");
     const searchEl = document.getElementById("search-in");
     const toastEl = document.getElementById("toast");
 
@@ -808,30 +851,44 @@
       toastEl.textContent = msg;
       toastEl.classList.add("show");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2000);
+      showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1900);
     }
 
     function saveCustom() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(customItems)); } catch {}
     }
 
-    function classify(expRetPct) {
-      if (expRetPct >= 0.35) return "BUY";
-      if (expRetPct <= -0.35) return "SHORT";
+    function classify(expRetPct, partPct, minPart, isCustom) {
+      const passesFlow = !flowGate || isCustom || partPct >= minPart;
+      if (expRetPct >= 0.35 && passesFlow) return "BUY";
+      if (expRetPct <= -0.35 && passesFlow) return "SHORT";
       return "SELL";
     }
 
     function conviction(partPct) {
       const a = Math.abs(partPct);
-      if (a >= 1.2) return "HIGH CONV";
-      if (a >= 0.35) return "MED CONV";
-      return "LOW CONV";
+      if (a >= 1.2) return "HIGH";
+      if (a >= 0.35) return "MED";
+      return "LOW";
     }
 
     function kyleImpactPct(deltaFlowM, advM, dailyVol, lambda) {
       if (!deltaFlowM || advM <= 0) return 0;
-      const sign = deltaFlowM >= 0 ? 1 : -1;
-      return sign * lambda * dailyVol * Math.sqrt(Math.abs(deltaFlowM) / advM) * 100;
+      return (deltaFlowM >= 0 ? 1 : -1) * lambda * dailyVol * Math.sqrt(Math.abs(deltaFlowM) / advM) * 100;
+    }
+
+    function etfFlow(sym) {
+      const e = matrix.etfs.find((x) => x.sym === sym);
+      return e ? Number(e[horizon] || 0) : 0;
+    }
+
+    function autoPairFlowM() {
+      const fFrom = Math.abs(etfFlow(fromFund));
+      const fTo = Math.abs(etfFlow(toFund));
+      let raw = toFund !== "SPY" ? fTo : fFrom;
+      if (fromFund !== "SPY" && toFund !== "SPY") raw = Math.max(fFrom, fTo);
+      if (raw < 50) raw = 250;
+      return Math.min(8000, Math.max(50, Math.round(raw / 50) * 50));
     }
 
     function updateSliderFallback() {
@@ -841,24 +898,9 @@
       }
     }
 
-    function etfFlow(sym) {
-      const e = matrix.etfs.find((x) => x.sym === sym);
-      return e ? Number(e[horizon] || 0) : 0;
-    }
-
-    function autoPairFlowM() {
-      // Use real observed flow of the non-SPY leg (or larger leg if neither is SPY)
-      const fFrom = Math.abs(etfFlow(fromFund));
-      const fTo = Math.abs(etfFlow(toFund));
-      let raw = toFund !== "SPY" ? fTo : fFrom;
-      if (fromFund !== "SPY" && toFund !== "SPY") raw = Math.max(fFrom, fTo);
-      if (raw < 50) raw = 250;
-      return Math.min(8000, Math.max(50, Math.round(raw / 50) * 50));
-    }
-
     function renderRibbon() {
-      const hm = HORIZON_META[horizon];
-      document.getElementById("ribbon-label").textContent = `Official SSGA Flows (${hm.short}):`;
+      const hm = HORIZONS[horizon];
+      document.getElementById("ribbon-label").textContent = `SSGA Flows (${hm.short}):`;
       const ribbon = document.getElementById("tape-ribbon");
       ribbon.replaceChildren();
       const sorted = [...matrix.etfs].filter((e) => e.sym !== "SPY").sort((a, b) => (b[horizon] || 0) - (a[horizon] || 0));
@@ -867,26 +909,25 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tape-pill";
-        const isSel = sourceMode === "pair" && ((fl >= 0 && fromFund === "SPY" && toFund === e.sym) || (fl < 0 && fromFund === e.sym && toFund === "SPY"));
+        const isSel = mode === "pair" && ((fl >= 0 && fromFund === "SPY" && toFund === e.sym) || (fl < 0 && fromFund === e.sym && toFund === "SPY"));
         if (isSel) btn.classList.add("active");
-        btn.title = `${e.label} · AUM $${e.aumB || "?"}B · ${hm.short} flow: ${fmtFlow(fl)} · Click to inspect pair`;
+        btn.title = `${e.label} · AUM $${e.aumB || "?"}B · ${hm.short}: ${fmtFlow(fl)} · Click to inspect`;
         btn.innerHTML = `<span>${e.sym}</span><span class="${fl >= 0 ? "up" : "dn"}">${fmtFlow(fl)}</span>`;
         btn.addEventListener("click", () => {
-          twoSidedMode = false;
-          sourceMode = "pair";
+          mode = "pair";
           if (fl >= 0) { fromFund = "SPY"; toFund = e.sym; }
           else { fromFund = e.sym; toFund = "SPY"; }
           selFrom.value = fromFund;
           selTo.value = toFund;
           pairAutoT = true;
-          visibleLimit = 15;
+          visibleLimit = 12;
           render();
         });
         ribbon.append(btn);
       }
     }
 
-    function populateEtfSelectors() {
+    function hydrateFromUrl() {
       selFrom.replaceChildren();
       selTo.replaceChildren();
       for (const e of matrix.etfs) {
@@ -895,67 +936,72 @@
         selTo.append(new Option(txt, e.sym));
       }
       const syms = new Set(matrix.etfs.map((e) => e.sym));
-      const params = new URLSearchParams(location.search);
-      if (["auto", "pair"].includes(params.get("src"))) sourceMode = params.get("src");
-      if (HORIZON_META[params.get("h")]) horizon = params.get("h");
-      if (syms.has(params.get("from"))) fromFund = params.get("from");
-      if (syms.has(params.get("to"))) toFund = params.get("to");
-      if (params.get("flow") && Number(params.get("flow")) >= 50) {
-        sliderEl.value = String(Math.min(8000, Math.round(Number(params.get("flow")) / 50) * 50));
+      const p = new URLSearchParams(location.search);
+      if (["auto", "pair", "twosided"].includes(p.get("mode"))) mode = p.get("mode");
+      else if (["auto", "pair"].includes(p.get("src"))) mode = p.get("src");
+      if (HORIZONS[p.get("h")]) horizon = p.get("h");
+      if (syms.has(p.get("from"))) fromFund = p.get("from");
+      if (syms.has(p.get("to"))) toFund = p.get("to");
+      if (p.get("flow") && Number(p.get("flow")) >= 50) {
+        sliderEl.value = String(Math.min(8000, Math.round(Number(p.get("flow")) / 50) * 50));
         pairAutoT = false;
       }
-      if (["0.7", "1.2", "2", "2.0"].includes(params.get("mult"))) mult = Number(params.get("mult"));
-      if (params.get("mode") === "twosided") twoSidedMode = true;
+      if (["0.7", "1.2", "2", "2.0"].includes(p.get("mult"))) mult = Number(p.get("mult"));
+      if (p.get("liq") === "0") liquidOnly = false;
+      if (p.get("gate") === "0") flowGate = false;
       if (fromFund === toFund) toFund = fromFund === "SPY" ? "XSD" : "SPY";
       selFrom.value = fromFund;
       selTo.value = toFund;
 
-      document.getElementById("pair-count-note").textContent = `${matrix.etfs.length * (matrix.etfs.length - 1)} ETF pairs`;
       document.getElementById("data-provenance").textContent =
-        `Auto-updated SSGA official primary-market flows & holdings (${matrix.flows_asof || matrix.holdings_asof}) · ${matrix.stocks.length} stocks · 19 SPDR ETFs`;
+        `SSGA ${matrix.flows_asof || matrix.holdings_asof} · ${matrix.stocks.length} stocks · ${matrix.etfs.length} ETFs`;
     }
 
     function syncUI() {
-      const hm = HORIZON_META[horizon];
-      document.getElementById("horizon-note").textContent = hm.desc;
-      document.querySelectorAll("[data-source]").forEach((b) => b.classList.toggle("active", b.dataset.source === sourceMode));
+      const hm = HORIZONS[horizon];
+      document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
       document.querySelectorAll("[data-horizon]").forEach((b) => b.classList.toggle("active", b.dataset.horizon === horizon));
       document.querySelectorAll("[data-mult]").forEach((b) => b.classList.toggle("active", Number(b.dataset.mult) === mult));
-      document.querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b.dataset.filter === filter));
-      document.getElementById("btn-liq").classList.toggle("active", liquidOnly);
-      document.getElementById("btn-twosided").classList.toggle("active", twoSidedMode);
 
-      const isPair = sourceMode === "pair" && !twoSidedMode;
-      document.getElementById("pair-controls").hidden = !isPair;
-      document.getElementById("auto-summary").hidden = isPair;
+      const liqBtn = document.getElementById("btn-liq");
+      liqBtn.classList.toggle("active", liquidOnly);
+      liqBtn.textContent = `Liquid ≥$250M: ${liquidOnly ? "ON" : "OFF"}`;
 
-      if (isPair && pairAutoT) {
-        sliderEl.value = String(autoPairFlowM());
-      }
+      const gateBtn = document.getElementById("btn-flowgate");
+      gateBtn.classList.toggle("active", flowGate);
+      gateBtn.textContent = `Real Flow Gate: ${flowGate ? "ON" : "OFF"}`;
+
+      document.getElementById("pair-row").hidden = mode !== "pair";
+      document.getElementById("status-line").hidden = mode === "pair";
+
+      if (mode === "pair" && pairAutoT) sliderEl.value = String(autoPairFlowM());
       document.getElementById("btn-auto-t").classList.toggle("auto-active", pairAutoT);
-      const tM = Number(sliderEl.value);
-      flowValEl.textContent = fmtFlow(tM, false) + (pairAutoT ? " (Auto)" : " (Manual)");
+      flowValEl.textContent = fmtFlow(Number(sliderEl.value), false) + (pairAutoT ? " Auto" : "");
       updateSliderFallback();
 
-      const fs = matrix.flow_summary || {};
-      const grossM = fs[hm.grossKey] || 0;
-      const spyM = fs[hm.spyKey] || 0;
-      document.getElementById("auto-wave-text").innerHTML =
-        `Auto-Detected Rotation Wave (<strong>${hm.short}</strong>): <strong>${fmtFlow(grossM, false)}</strong> gross across 18 sector/style SPDRs`;
-      document.getElementById("auto-spy-text").innerHTML =
-        `SPY Primary Flow: <strong style="color:${spyM >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyM)}</strong>`;
+      const grossM = (matrix.flow_summary || {})[hm.grossKey] || 0;
+      const spyFlow = etfFlow("SPY");
+      if (mode === "twosided") {
+        document.getElementById("wave-summary").innerHTML =
+          `<strong>Two-Sided Mode</strong> (${hm.short}): S&amp;P 500 names supported in both SPY inflows &amp; defensive XLP/XLU/XLV shifts`;
+      } else {
+        document.getElementById("wave-summary").innerHTML =
+          `Auto Wave (<strong>${hm.short}</strong> · ${hm.desc}): <strong>${fmtFlow(grossM, false)}</strong> across 18 SPDRs`;
+      }
+      document.getElementById("spy-summary").innerHTML =
+        `SPY (${hm.short}): <strong style="color:${spyFlow >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyFlow)}</strong>`;
 
       renderRibbon();
     }
 
     function computeAlerts() {
-      const hm = HORIZON_META[horizon];
+      const hm = HORIZONS[horizon];
       const days = hm.days;
       const out = [];
 
-      if (twoSidedMode) {
+      if (mode === "twosided") {
         const defFunds = ["XLP", "XLU", "XLV"];
-        const waveM = Math.max(500, (matrix.flow_summary?.[hm.grossKey] || 2000) * 0.25);
+        const waveM = Math.max(500, ((matrix.flow_summary || {})[hm.grossKey] || 2000) * 0.25);
         for (const s of matrix.stocks) {
           const wSpy = s.w.SPY || 0;
           if (wSpy <= 0) continue;
@@ -970,44 +1016,40 @@
           const expRet = kyleImpactPct(totalFlow, s.adv, s.vol, mult);
           out.push({
             id: `2s_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
-            route: `SPY + ${bestDef}`, price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
+            driver: bestDef, route: `SPY + ${bestDef}`,
+            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
             deltaFlowM: totalFlow, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(totalFlow, s.adv, s.vol, 0.7),
             highRet: kyleImpactPct(totalFlow, s.adv, s.vol, 2.0),
-            signal: classify(expRet),
-            note: `Two-sided support: SPY ${(wSpy * 100).toFixed(2)}% + ${bestDef} ${(s.w[bestDef] * 100).toFixed(2)}%`,
+            signal: classify(expRet, partPct, hm.minPart, false),
+            detail: `SPY ${(wSpy * 100).toFixed(2)}% + ${bestDef} ${(s.w[bestDef] * 100).toFixed(2)}%`,
             custom: false
           });
         }
-      } else if (sourceMode === "auto") {
-        // Real official primary-market multi-ETF substitution across all 18 non-SPY SPDRs
-        const nonSpyEtfs = matrix.etfs.filter((e) => e.sym !== "SPY");
+      } else if (mode === "auto") {
+        const nonSpy = matrix.etfs.filter((e) => e.sym !== "SPY");
         for (const s of matrix.stocks) {
           const wSpy = s.w.SPY || 0;
-          let netFlow = 0;
-          let topDriver = "";
-          let topContrib = 0;
-          for (const e of nonSpyEtfs) {
+          let netFlow = 0, topDriver = "", topContrib = 0;
+          for (const e of nonSpy) {
             const f = Number(e[horizon] || 0);
             if (!f) continue;
             const c = f * ((s.w[e.sym] || 0) - wSpy);
             netFlow += c;
-            if (Math.abs(c) > Math.abs(topContrib)) {
-              topContrib = c;
-              topDriver = e.sym;
-            }
+            if (Math.abs(c) > Math.abs(topContrib)) { topContrib = c; topDriver = e.sym; }
           }
           if (Math.abs(netFlow) < 0.25) continue;
           const partPct = (Math.abs(netFlow) / (s.adv * days)) * 100;
           const expRet = kyleImpactPct(netFlow, s.adv, s.vol, mult);
           out.push({
-            id: `auto_${horizon}_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
-            route: `Driver: ${topDriver}`, price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
+            id: `auto_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
+            driver: topDriver, route: topDriver,
+            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
             deltaFlowM: netFlow, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(netFlow, s.adv, s.vol, 0.7),
             highRet: kyleImpactPct(netFlow, s.adv, s.vol, 2.0),
-            signal: classify(expRet),
-            note: `Lead ETF ${topDriver} (${fmtFlow(topContrib)}) · SPY wt ${(wSpy * 100).toFixed(2)}%`,
+            signal: classify(expRet, partPct, hm.minPart, false),
+            detail: `Lead ${topDriver} (${fmtFlow(topContrib)}) · SPY wt ${(wSpy * 100).toFixed(2)}%`,
             custom: false
           });
         }
@@ -1022,19 +1064,20 @@
           const partPct = (Math.abs(deltaFlowM) / (s.adv * days)) * 100;
           const expRet = kyleImpactPct(deltaFlowM, s.adv, s.vol, mult);
           out.push({
-            id: `${fromFund}_${toFund}_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
-            route: `${fromFund} → ${toFund}`, price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
+            id: `pair_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
+            driver: toFund !== "SPY" ? toFund : fromFund,
+            route: `${fromFund}→${toFund}`,
+            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
             deltaFlowM, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(deltaFlowM, s.adv, s.vol, 0.7),
             highRet: kyleImpactPct(deltaFlowM, s.adv, s.vol, 2.0),
-            signal: classify(expRet),
-            note: `${(wFrom * 100).toFixed(2)}% → ${(wTo * 100).toFixed(2)}% (${dw >= 0 ? "+" : "−"}${(Math.abs(dw) * 100).toFixed(2)} pp)`,
+            signal: classify(expRet, partPct, hm.minPart, false),
+            detail: `Wt ${(wFrom * 100).toFixed(2)}% → ${(wTo * 100).toFixed(2)}% (${dw >= 0 ? "+" : "−"}${(Math.abs(dw) * 100).toFixed(2)} pp)`,
             custom: false
           });
         }
       }
 
-      // Append user custom alerts
       const cFlow = Number(sliderEl.value) || 500;
       for (const c of customItems) {
         const dw = c.wTo - c.wFrom;
@@ -1042,11 +1085,12 @@
         const partPct = (Math.abs(deltaFlowM) / (c.adv * days)) * 100;
         const expRet = kyleImpactPct(deltaFlowM, c.adv, c.vol || 0.025, mult);
         out.push({
-          ...c, route: `${c.from} → ${c.to}`, deltaFlowM, partPct, expRetPct: expRet,
+          ...c, driver: c.to, route: `${c.from}→${c.to}`,
+          deltaFlowM, partPct, expRetPct: expRet,
           lowRet: kyleImpactPct(deltaFlowM, c.adv, c.vol || 0.025, 0.7),
           highRet: kyleImpactPct(deltaFlowM, c.adv, c.vol || 0.025, 2.0),
-          signal: classify(expRet),
-          note: `Custom ${(c.wFrom * 100).toFixed(2)}% → ${(c.wTo * 100).toFixed(2)}%`,
+          signal: classify(expRet, partPct, hm.minPart, true),
+          detail: `Custom ${(c.wFrom * 100).toFixed(2)}% → ${(c.wTo * 100).toFixed(2)}%`,
           custom: true
         });
       }
@@ -1056,44 +1100,59 @@
     function render() {
       if (!matrix) return;
       syncUI();
-      const hm = HORIZON_META[horizon];
+      const hm = HORIZONS[horizon];
       const q = searchEl.value.trim().toLowerCase();
       let all = computeAlerts();
 
       if (liquidOnly) all = all.filter((x) => x.custom || x.adv >= 250);
-      all.sort((a, b) => Math.abs(b.expRetPct) - Math.abs(a.expRetPct));
+
+      // Rank actionable BUY/SHORT alerts above flat SELL alerts, then by |E[r]|
+      all.sort((a, b) => {
+        const aAct = a.signal === "SELL" ? 0 : 1;
+        const bAct = b.signal === "SELL" ? 0 : 1;
+        if (aAct !== bAct) return bAct - aAct;
+        return Math.abs(b.expRetPct) - Math.abs(a.expRetPct);
+      });
       currentComputed = all;
 
-      // Top Pair Banner
-      const byRet = [...all].sort((a, b) => b.expRetPct - a.expRetPct);
-      const best = byRet[0];
-      const worst = byRet[byRet.length - 1];
-      const banner = document.getElementById("pair-banner");
-      document.getElementById("pair-spread-lbl").textContent = `${hm.short} Spread`;
+      const buys = all.filter((x) => x.signal === "BUY").sort((a, b) => b.expRetPct - a.expRetPct);
+      const shorts = all.filter((x) => x.signal === "SHORT").sort((a, b) => a.expRetPct - b.expRetPct);
+      const sells = all.filter((x) => x.signal === "SELL");
 
-      if (twoSidedMode && best) {
-        document.getElementById("pair-kicker").textContent = `Top Two-Sided (${hm.short})`;
+      // Update filter pills with live counts
+      document.querySelectorAll("[data-filter]").forEach((btn) => {
+        const f = btn.dataset.filter;
+        btn.classList.toggle("active", f === filter);
+        if (f === "ALL") btn.textContent = `All (${buys.length + shorts.length} active)`;
+        else if (f === "BUY") btn.textContent = `BUY (${buys.length})`;
+        else if (f === "SHORT") btn.textContent = `SHORT (${shorts.length})`;
+        else if (f === "SELL") btn.textContent = `SELL (${sells.length})`;
+      });
+
+      // Top Pair Trade Banner (prefers real BUY + real SHORT!)
+      const best = buys[0] || [...all].sort((a, b) => b.expRetPct - a.expRetPct)[0];
+      const worst = shorts[0] || [...all].sort((a, b) => a.expRetPct - b.expRetPct)[0];
+      const banner = document.getElementById("pair-banner");
+
+      if (mode === "twosided" && best) {
+        document.getElementById("pair-kicker").textContent = `Top Two-Sided · ${hm.short}`;
         document.getElementById("pair-title").textContent = `BUY ${best.ticker} (${best.name})`;
-        document.getElementById("pair-desc").textContent = best.note;
+        document.getElementById("pair-desc").textContent = `${best.detail} · ${fmtFlow(best.deltaFlowM)} (${best.partPct.toFixed(2)}% of ${hm.days}d ADV)`;
         document.getElementById("pair-val").textContent = fmtRet(best.expRetPct);
-        currentPairText = `[TWO-SIDED BUY | ${hm.short}] ${best.ticker} | E[r]: ${fmtRet(best.expRetPct)} | ${best.note}`;
+        currentPairText = `[TWO-SIDED BUY | ${hm.short}] ${best.ticker} | E[r]: ${fmtRet(best.expRetPct)} | ${best.detail}`;
         banner.style.display = "flex";
       } else if (best && worst && best.ticker !== worst.ticker && worst.expRetPct < 0) {
         const spread = best.expRetPct - worst.expRetPct;
-        document.getElementById("pair-kicker").textContent = sourceMode === "auto" ? `Top Auto-Live Pair (${hm.short})` : `Top Pair (${hm.short})`;
+        document.getElementById("pair-kicker").textContent = `Top Pair · ${hm.short}`;
         document.getElementById("pair-title").textContent = `LONG ${best.ticker} / SHORT ${worst.ticker}`;
-        document.getElementById("pair-desc").textContent = `${best.ticker} (${best.route}, ${fmtRet(best.expRetPct)}) vs ${worst.ticker} (${worst.route}, ${fmtRet(worst.expRetPct)})`;
+        document.getElementById("pair-desc").textContent =
+          `${best.ticker} (${best.route} ${fmtRet(best.expRetPct)}, ${best.partPct.toFixed(2)}% ADV) vs ${worst.ticker} (${worst.route} ${fmtRet(worst.expRetPct)}, ${worst.partPct.toFixed(2)}% ADV)`;
         document.getElementById("pair-val").textContent = fmtRet(spread);
-        currentPairText = `[PAIR | ${hm.short}] LONG ${best.ticker} / SHORT ${worst.ticker} | Spread E[r]: ${fmtRet(spread)}`;
+        currentPairText = `[PAIR | ${hm.short}] LONG ${best.ticker} (${fmtRet(best.expRetPct)}) / SHORT ${worst.ticker} (${fmtRet(worst.expRetPct)}) | Spread: ${fmtRet(spread)}`;
         banner.style.display = "flex";
       } else {
         banner.style.display = "none";
       }
-
-      const buyN = all.filter((x) => x.signal === "BUY").length;
-      const sellN = all.filter((x) => x.signal === "SELL").length;
-      const shortN = all.filter((x) => x.signal === "SHORT").length;
-      countsEl.textContent = `${buyN} BUY · ${sellN} SELL · ${shortN} SHORT`;
 
       let visible = filter === "ALL" ? all : all.filter((x) => x.signal === filter);
       if (q) {
@@ -1107,63 +1166,54 @@
       if (filter === "BUY") visible.sort((a, b) => b.expRetPct - a.expRetPct);
       else if (filter === "SHORT") visible.sort((a, b) => a.expRetPct - b.expRetPct);
 
-      const maxRet = Math.max(0.5, ...all.slice(0, 20).map((x) => Math.abs(x.expRetPct)));
       const slice = visible.slice(0, visibleLimit);
       feedEl.replaceChildren();
 
       if (slice.length === 0) {
         const empty = document.createElement("div");
-        empty.style.cssText = "padding:24px;text-align:center;color:var(--dim);background:var(--surface);border:1px solid var(--border);border-radius:12px;font-size:13.5px;";
-        empty.textContent = `No matching ${filter} alerts for ${hm.short}. Try switching horizon, toggling "Liquid ≥$250M", or clearing search.`;
+        empty.style.cssText = "padding:22px;text-align:center;color:var(--dim);background:var(--surface);border:1px solid var(--border);border-radius:11px;font-size:13px;";
+        empty.textContent = `No matching ${filter} alerts. Try switching horizon or opening Settings ⚙ to relax filters.`;
         feedEl.append(empty);
         moreEl.replaceChildren();
         return;
       }
 
       for (const a of slice) {
+        const isOpen = expandedIds.has(a.id);
         const card = document.createElement("article");
         card.className = `alert-card sig-${a.signal}`;
 
-        const badgeCol = document.createElement("div");
-        badgeCol.className = "badge-col";
-        badgeCol.innerHTML = `<div class="badge ${a.signal}">${a.signal}</div><div class="conv-tag">${conviction(a.partPct)}</div>`;
+        const main = document.createElement("div");
+        main.className = "card-main";
+        main.setAttribute("role", "button");
+        main.setAttribute("tabindex", "0");
+        main.setAttribute("aria-expanded", String(isOpen));
+
+        const badge = document.createElement("div");
+        badge.className = `badge ${a.signal}`;
+        badge.textContent = a.signal;
 
         const info = document.createElement("div");
         const top = document.createElement("div");
         top.className = "ticker-row";
-        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${a.sector ? `<span class="tag sec">${a.sector}</span>` : ""}`;
+        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>`;
 
-        const priceLine = document.createElement("div");
-        priceLine.className = "price-line";
-        if (a.price) {
-          const tgt = a.price * (1 + a.expRetPct / 100);
-          const r5Pct = (a.r5 || 0) * 100;
-          priceLine.innerHTML = `<span>$${a.price.toFixed(2)} &rarr; <span class="tgt">$${tgt.toFixed(2)}</span></span><span>5d: <span class="${r5Pct >= 0 ? "up" : "dn"}">${r5Pct >= 0 ? "+" : ""}${r5Pct.toFixed(1)}%</span></span><span>${a.note}</span>`;
-        } else {
-          priceLine.innerHTML = `<span>${a.note}</span>`;
-        }
-
-        const meter = document.createElement("div");
-        meter.className = "meter-row";
-        const barW = Math.max(4, Math.min(100, (Math.abs(a.expRetPct) / maxRet) * 100));
-        meter.innerHTML = `<div class="meter-track"><div class="meter-fill ${a.signal}" style="width:${barW}%"></div></div><span class="meter-lbl">${a.partPct.toFixed(2)}% of ${hm.days}d ADV · $${a.adv >= 1000 ? (a.adv / 1000).toFixed(1) + "B" : a.adv.toFixed(0) + "M"}/d · Vol ${(a.vol * 100).toFixed(1)}%/d</span>`;
-
-        info.append(top, priceLine, meter);
+        const meta = document.createElement("div");
+        meta.className = "meta-line";
+        const pxPart = a.price
+          ? `<span>$${a.price.toFixed(2)} → <span class="tgt">$${(a.price * (1 + a.expRetPct / 100)).toFixed(2)}</span></span>`
+          : "";
+        const r5Pct = (a.r5 || 0) * 100;
+        const r5Part = a.price
+          ? `<span>5d <span class="${r5Pct >= 0 ? "up" : "dn"}">${r5Pct >= 0 ? "+" : ""}${r5Pct.toFixed(1)}%</span></span>`
+          : "";
+        meta.innerHTML = `${pxPart}<span>${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${hm.days}d ADV)</span>${r5Part}`;
+        info.append(top, meta);
 
         const ret = document.createElement("div");
         ret.className = "ret-box";
         const retCls = a.signal === "BUY" ? "pos" : a.signal === "SHORT" ? "neg" : "flat";
-        const lo = Math.min(a.lowRet, a.highRet);
-        const hi = Math.max(a.lowRet, a.highRet);
-        ret.innerHTML = `
-          <div>
-            <div class="ret-label">${hm.short} Expected Return</div>
-            <div class="ret-val ${retCls}">${fmtRet(a.expRetPct)}</div>
-          </div>
-          <div>
-            <div class="ret-band">Band ${fmtRet(lo)} to ${fmtRet(hi)}</div>
-            <div class="flow-sub">${hm.short} Flow ${fmtFlow(a.deltaFlowM)}</div>
-          </div>`;
+        ret.innerHTML = `<div class="ret-val ${retCls}">${fmtRet(a.expRetPct)}</div><div class="ret-sub">${hm.short} · ${conviction(a.partPct)}</div>`;
 
         const acts = document.createElement("div");
         acts.className = "card-actions";
@@ -1171,27 +1221,76 @@
         copyBtn.type = "button";
         copyBtn.className = "icon-btn";
         copyBtn.textContent = "Copy";
-        copyBtn.addEventListener("click", () => {
-          const pxTxt = a.price ? ` | Px $${a.price.toFixed(2)}→$${(a.price * (1 + a.expRetPct / 100)).toFixed(2)}` : "";
-          const line = `[${a.signal} | ${hm.short}] ${a.ticker} (${a.route}) | E[r]: ${fmtRet(a.expRetPct)}${pxTxt} | Flow: ${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% of ${hm.days}d ADV)`;
+        copyBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const pxTxt = a.price ? ` | $${a.price.toFixed(2)}→$${(a.price * (1 + a.expRetPct / 100)).toFixed(2)}` : "";
+          const line = `[${a.signal} | ${hm.short}] ${a.ticker} (${a.route}) | E[r]: ${fmtRet(a.expRetPct)}${pxTxt} | Flow: ${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${hm.days}d ADV)`;
           navigator.clipboard?.writeText(line).then(() => showToast(`Copied ${a.signal} ${a.ticker}`));
         });
         acts.append(copyBtn);
 
+        main.append(badge, info, ret, acts);
+
+        const details = document.createElement("div");
+        details.className = "card-details";
+        details.hidden = !isOpen;
+        const lo = Math.min(a.lowRet, a.highRet);
+        const hi = Math.max(a.lowRet, a.highRet);
+        const detMetrics = document.createElement("div");
+        detMetrics.className = "detail-metrics";
+        detMetrics.innerHTML =
+          `<span>0.7–2.0× Band: <strong>${fmtRet(lo)} to ${fmtRet(hi)}</strong></span>` +
+          `<span>ADV: $${a.adv >= 1000 ? (a.adv / 1000).toFixed(1) + "B" : a.adv.toFixed(0) + "M"}/d</span>` +
+          `<span>Vol: ${(a.vol * 100).toFixed(1)}%/d</span>` +
+          `<span>${a.detail}</span>`;
+
+        const detBtns = document.createElement("div");
+        detBtns.style.cssText = "display:flex;gap:6px;";
+        if (!a.custom && a.driver && mode !== "pair") {
+          const drill = document.createElement("button");
+          drill.type = "button";
+          drill.className = "icon-btn";
+          drill.textContent = `Inspect ${a.driver} Pair →`;
+          drill.addEventListener("click", () => {
+            const fl = etfFlow(a.driver);
+            mode = "pair";
+            if (fl >= 0) { fromFund = "SPY"; toFund = a.driver; }
+            else { fromFund = a.driver; toFund = "SPY"; }
+            selFrom.value = fromFund;
+            selTo.value = toFund;
+            pairAutoT = true;
+            visibleLimit = 12;
+            render();
+          });
+          detBtns.append(drill);
+        }
         if (a.custom) {
-          const delBtn = document.createElement("button");
-          delBtn.type = "button";
-          delBtn.className = "icon-btn";
-          delBtn.textContent = "Remove";
-          delBtn.addEventListener("click", () => {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "icon-btn";
+          del.textContent = "Remove";
+          del.addEventListener("click", () => {
             customItems = customItems.filter((x) => x.id !== a.id);
             saveCustom();
             render();
           });
-          acts.append(delBtn);
+          detBtns.append(del);
         }
+        details.append(detMetrics, detBtns);
 
-        card.append(badgeCol, info, ret, acts);
+        const toggleExpand = () => {
+          if (expandedIds.has(a.id)) expandedIds.delete(a.id);
+          else expandedIds.add(a.id);
+          const openNow = expandedIds.has(a.id);
+          details.hidden = !openNow;
+          main.setAttribute("aria-expanded", String(openNow));
+        };
+        main.addEventListener("click", toggleExpand);
+        main.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleExpand(); }
+        });
+
+        card.append(main, details);
         feedEl.append(card);
       }
 
@@ -1200,35 +1299,43 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn";
-        btn.textContent = `Show More (${slice.length} of ${visible.length} alerts)`;
-        btn.addEventListener("click", () => { visibleLimit += 25; render(); });
+        btn.textContent = `Show More (${slice.length} of ${visible.length})`;
+        btn.addEventListener("click", () => { visibleLimit += 20; render(); });
         moreEl.append(btn);
       }
     }
 
-    // Event bindings
-    document.querySelectorAll("[data-source]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        twoSidedMode = false;
-        sourceMode = btn.dataset.source;
-        visibleLimit = 15;
-        render();
-      });
+    // Event wiring
+    document.getElementById("btn-settings").addEventListener("click", (e) => {
+      const panel = document.getElementById("settings-panel");
+      panel.hidden = !panel.hidden;
+      e.currentTarget.classList.toggle("active", !panel.hidden);
+      e.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => { mode = btn.dataset.mode; visibleLimit = 12; render(); });
     });
 
     document.querySelectorAll("[data-horizon]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        horizon = btn.dataset.horizon;
-        visibleLimit = 15;
-        render();
-      });
+      btn.addEventListener("click", () => { horizon = btn.dataset.horizon; visibleLimit = 12; render(); });
     });
+
+    document.querySelectorAll("[data-mult]").forEach((btn) => {
+      btn.addEventListener("click", () => { mult = Number(btn.dataset.mult); render(); });
+    });
+
+    document.querySelectorAll("[data-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => { filter = btn.dataset.filter; visibleLimit = 12; render(); });
+    });
+
+    document.getElementById("btn-liq").addEventListener("click", () => { liquidOnly = !liquidOnly; visibleLimit = 12; render(); });
+    document.getElementById("btn-flowgate").addEventListener("click", () => { flowGate = !flowGate; visibleLimit = 12; render(); });
 
     selFrom.addEventListener("change", () => {
       fromFund = selFrom.value;
       if (fromFund === toFund) { toFund = fromFund === "SPY" ? "XSD" : "SPY"; selTo.value = toFund; }
       pairAutoT = true;
-      visibleLimit = 15;
       render();
     });
 
@@ -1236,7 +1343,6 @@
       toFund = selTo.value;
       if (toFund === fromFund) { fromFund = toFund === "SPY" ? "XSD" : "SPY"; selFrom.value = fromFund; }
       pairAutoT = true;
-      visibleLimit = 15;
       render();
     });
 
@@ -1247,40 +1353,23 @@
       render();
     });
 
-    sliderEl.addEventListener("input", () => {
-      pairAutoT = false;
-      render();
-    });
-
-    document.getElementById("btn-auto-t").addEventListener("click", () => {
-      pairAutoT = true;
-      render();
-      showToast("Synced T to official SSGA primary-market flow");
-    });
-
-    searchEl.addEventListener("input", () => { visibleLimit = 15; render(); });
-
-    document.querySelectorAll("[data-mult]").forEach((btn) => {
-      btn.addEventListener("click", () => { mult = Number(btn.dataset.mult); render(); });
-    });
-
-    document.querySelectorAll("[data-filter]").forEach((btn) => {
-      btn.addEventListener("click", () => { filter = btn.dataset.filter; visibleLimit = 15; render(); });
-    });
-
-    document.getElementById("btn-liq").addEventListener("click", () => { liquidOnly = !liquidOnly; visibleLimit = 15; render(); });
-    document.getElementById("btn-twosided").addEventListener("click", () => { twoSidedMode = !twoSidedMode; visibleLimit = 15; render(); });
+    sliderEl.addEventListener("input", () => { pairAutoT = false; render(); });
+    document.getElementById("btn-auto-t").addEventListener("click", () => { pairAutoT = true; render(); showToast("Synced T to SSGA flow"); });
+    searchEl.addEventListener("input", () => { visibleLimit = 12; render(); });
 
     document.getElementById("btn-copy-pair").addEventListener("click", () => {
-      if (currentPairText) navigator.clipboard?.writeText(currentPairText).then(() => showToast("Copied top pair trade"));
+      if (currentPairText) navigator.clipboard?.writeText(currentPairText).then(() => showToast("Copied top pair"));
     });
 
     document.getElementById("btn-share").addEventListener("click", () => {
       const url = new URL(location.href);
-      url.searchParams.set("src", sourceMode);
+      url.searchParams.set("mode", mode);
       url.searchParams.set("h", horizon);
       url.searchParams.set("mult", String(mult));
-      if (sourceMode === "pair") {
+      url.searchParams.set("liq", liquidOnly ? "1" : "0");
+      url.searchParams.set("gate", flowGate ? "1" : "0");
+      url.searchParams.delete("src");
+      if (mode === "pair") {
         url.searchParams.set("from", fromFund);
         url.searchParams.set("to", toFund);
         if (!pairAutoT) url.searchParams.set("flow", sliderEl.value);
@@ -1290,19 +1379,17 @@
         url.searchParams.delete("to");
         url.searchParams.delete("flow");
       }
-      if (twoSidedMode) url.searchParams.set("mode", "twosided");
-      else url.searchParams.delete("mode");
       history.replaceState(null, "", url.toString());
-      navigator.clipboard?.writeText(url.toString()).then(() => showToast("Shareable link copied"));
+      navigator.clipboard?.writeText(url.toString()).then(() => showToast("Share link copied"));
     });
 
     document.getElementById("btn-csv").addEventListener("click", () => {
-      const hm = HORIZON_META[horizon];
-      const header = "signal,horizon,ticker,name,sector,route,price,target_price,delta_flow_m,pct_horizon_adv,daily_vol_pct,expected_return_pct\n";
+      const hm = HORIZONS[horizon];
+      const header = "signal,horizon,ticker,name,route,price,target_price,delta_flow_m,pct_horizon_adv,daily_vol_pct,expected_return_pct\n";
       const body = currentComputed.map((a) => {
         const tgt = a.price ? (a.price * (1 + a.expRetPct / 100)).toFixed(2) : "";
         return [
-          a.signal, hm.short, a.ticker, `"${(a.name || "").replace(/"/g, "")}"`, `"${a.sector || ""}"`, `"${a.route}"`,
+          a.signal, hm.short, a.ticker, `"${(a.name || "").replace(/"/g, "")}"`, `"${a.route}"`,
           a.price || "", tgt, a.deltaFlowM.toFixed(2), a.partPct.toFixed(3), (a.vol * 100).toFixed(2), a.expRetPct.toFixed(2)
         ].join(",");
       }).join("\n");
@@ -1310,10 +1397,10 @@
       const u = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = u;
-      link.download = `flow_alerts_${sourceMode}_${horizon}.csv`;
+      link.download = `flow_alerts_${mode}_${horizon}.csv`;
       link.click();
       URL.revokeObjectURL(u);
-      showToast(`Exported ${currentComputed.length} alerts to CSV`);
+      showToast(`Exported ${currentComputed.length} rows`);
     });
 
     document.getElementById("custom-form").addEventListener("submit", (e) => {
@@ -1337,26 +1424,18 @@
       document.getElementById("c-wfrom").value = "";
       document.getElementById("c-wto").value = "";
       render();
-      showToast(`Added custom alert for ${ticker}`);
+      showToast(`Added ${ticker}`);
     });
 
     document.getElementById("btn-reset").addEventListener("click", () => {
       customItems = [];
       saveCustom();
-      sourceMode = "auto";
-      horizon = "ewma5d";
-      fromFund = "SPY";
-      toFund = "XSD";
-      pairAutoT = true;
-      mult = 1.2;
-      filter = "ALL";
-      liquidOnly = true;
-      twoSidedMode = false;
-      visibleLimit = 15;
-      searchEl.value = "";
+      mode = "auto"; horizon = "ewma5d"; fromFund = "SPY"; toFund = "XSD";
+      pairAutoT = true; mult = 1.2; filter = "ALL"; liquidOnly = true; flowGate = true;
+      visibleLimit = 12; expandedIds.clear(); searchEl.value = "";
       history.replaceState(null, "", location.pathname);
       render();
-      showToast("Reset to Auto Live Next-5D view");
+      showToast("Reset to defaults");
     });
 
     document.addEventListener("keydown", (e) => {
@@ -1366,7 +1445,7 @@
       else if (k === "2") { horizon = "flow1d"; render(); }
       else if (k === "3") { horizon = "flow5d"; render(); }
       else if (k === "4") { horizon = "flow20d"; render(); }
-      else if (k === "f" && sourceMode === "pair") { document.getElementById("btn-flip").click(); }
+      else if (k === "f" && mode === "pair") { document.getElementById("btn-flip").click(); }
       else if (k === "a") { filter = "ALL"; render(); }
       else if (k === "b") { filter = "BUY"; render(); }
       else if (k === "s") { filter = "SELL"; render(); }
@@ -1375,9 +1454,9 @@
 
     fetch("data/live_matrix.json")
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then((data) => { matrix = data; populateEtfSelectors(); render(); })
+      .then((data) => { matrix = data; hydrateFromUrl(); render(); })
       .catch((err) => {
-        document.getElementById("data-provenance").textContent = "Failed to load live_matrix.json (" + err.message + ").";
+        document.getElementById("data-provenance").textContent = "Failed to load live_matrix.json (" + err.message + ")";
       });
   </script>
 </body>
