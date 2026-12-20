@@ -53,6 +53,7 @@ SSGA_FUNDS = [
 SSGA_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{sym}.xlsx"
 SSGA_NAVHIST_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/navhist-us-en-{sym}.xlsx"
 YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2mo&interval=1d"
+LIGHTER_DETAILS_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails"
 
 
 def http_get(url: str, timeout: int = 20) -> bytes:
@@ -278,6 +279,46 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
         return None
 
 
+def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
+    """Fetch active, openable Lighter equity perps matched by ticker + price parity.
+
+    Price-parity check (0.75 <= mark_price / equity_price <= 1.33) prevents
+    same-ticker crypto collisions (e.g., DASH, MET, SKY).
+    """
+    stock_prices = {s["t"]: float(s["p"]) for s in stocks_out if s.get("p")}
+    tradable: dict[str, dict] = {}
+    reduce_only: list[str] = []
+    try:
+        raw = http_get(LIGHTER_DETAILS_URL, timeout=15)
+        obs = json.loads(raw).get("order_book_details") or []
+        for o in obs:
+            sym = (o.get("symbol") or "").upper()
+            if sym not in stock_prices:
+                continue
+            lp = float(o.get("mark_price") or o.get("last_trade_price") or 0.0)
+            sp = stock_prices[sym]
+            if sp <= 0 or not (0.75 <= (lp / sp) <= 1.33):
+                continue
+            cfg = o.get("market_config") or {}
+            if o.get("status") != "active" or o.get("is_frozen") or cfg.get("hidden"):
+                continue
+            if cfg.get("force_reduce_only"):
+                reduce_only.append(sym)
+                continue
+            imf = int(o.get("min_initial_margin_fraction") or 1000)
+            tradable[sym] = {
+                "id": int(o["market_id"]),
+                "lev": round(10000 / imf) if imf > 0 else 10,
+                "mark": round(lp, 2),
+                "volM": round(float(o.get("daily_quote_token_volume") or 0.0) / 1e6, 2),
+                "oiM": round(float(o.get("open_interest_usd") or 0.0) / 1e6, 2),
+            }
+        print(f"Matched {len(tradable)} active Lighter equities (excluded reduce-only: {sorted(reduce_only)})")
+    except Exception as exc:
+        print(f"WARN: Lighter API fetch skipped ({exc})", file=sys.stderr)
+    return tradable, sorted(set(reduce_only))
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     out_path = root / "data" / "live_matrix.json"
@@ -417,13 +458,17 @@ def main() -> int:
         "spy20d": nav_results.get("SPY", {}).get("flow20d", 0.0),
     }
 
+    lighter_map, lighter_ro = fetch_lighter_equities(stocks_out)
+
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "holdings_asof": holdings_asof,
         "flows_asof": flows_asof,
         "market_asof": market_asof,
         "flow_summary": flow_summary,
-        "source_note": "Official SSGA daily holdings & NAV/shares-outstanding XLSX + Yahoo Finance 20d split-adjusted ADV & volatility.",
+        "lighter": lighter_map,
+        "lighter_reduce_only": lighter_ro,
+        "source_note": "Official SSGA daily holdings & NAV/shares-outstanding XLSX + Yahoo Finance 20d ADV/vol + Lighter public orderBookDetails API.",
         "etfs": etfs_out,
         "stocks": stocks_out,
     }

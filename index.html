@@ -395,6 +395,7 @@
     .f-pill[data-filter="BUY"].active { border-color: var(--buy-bd); background: var(--buy-bg); color: var(--buy); }
     .f-pill[data-filter="SELL"].active { border-color: var(--sell-bd); background: var(--sell-bg); color: var(--sell); }
     .f-pill[data-filter="SHORT"].active { border-color: var(--short-bd); background: var(--short-bg); color: var(--short); }
+    .f-pill.lighter-pill.active { border-color: #a78bfa; background: rgba(167, 139, 250, 0.18); color: #e9d5ff; }
 
     .filter-right { display: flex; align-items: center; gap: 7px; }
 
@@ -472,6 +473,7 @@
 
     .tag.fresh { background: var(--buy-bg); color: var(--buy); border: 1px solid rgba(61, 220, 151, 0.3); }
     .tag.chased { background: var(--sell-bg); color: var(--sell); border: 1px solid rgba(245, 185, 81, 0.32); }
+    .tag.lighter { background: rgba(167, 139, 250, 0.16); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.35); }
 
     .drv-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .drv-chip {
@@ -759,6 +761,7 @@
         <button type="button" class="f-pill" data-filter="SHORT">SHORT</button>
         <button type="button" class="f-pill" data-filter="SELL">SELL</button>
         <button type="button" id="btn-fresh" class="f-pill" title="Show only FRESH setups where 5-day price has not yet chased the flow (|z5d| <= 0.55)">Fresh Only</button>
+        <button type="button" id="btn-lighter" class="f-pill lighter-pill" title="Show only active, openable equity perps live on Lighter API (excludes crypto ticker collisions & reduce-only markets; key L)">Lighter Only</button>
       </div>
       <div class="filter-right">
         <input id="search-in" class="search-in" type="search" placeholder="Search ticker / ETF..." aria-label="Filter ticker or ETF">
@@ -798,8 +801,8 @@
             Tests the "Walmart effect": S&amp;P 500 stocks receiving positive demand from both broad SPY inflows and defensive shifts into XLP, XLU, or XLV.
           </div>
           <div class="guide-card">
-            <strong>4. Real Flow Gate (ON)</strong>
-            Filters out ultra-volatile stocks with tiny dollar flow (&lt;0.20% of H-day ADV) so top BUY/SHORT calls reflect genuine institutional flow pressure. Toggle in ⚙ Settings.
+            <strong>4. Lighter Only Filter (Key L)</strong>
+            Syncs directly with Lighter's live <code>orderBookDetails</code> API to show only active, openable US equity perps (price-verified to exclude crypto ticker collisions &amp; reduce-only markets), with leverage and direct trade links.
           </div>
         </div>
       </div>
@@ -845,7 +848,7 @@
 
     <footer class="footer">
       <div><strong>Research only:</strong> Official SSGA flows/holdings + Yahoo 20d ADV/vol. Expected returns are scenario impact estimates, not investment advice.</div>
-      <div>Keys: <code>1–4</code> horizon · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
+      <div>Keys: <code>1–4</code> horizon · <code>L</code> Lighter only · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
     </footer>
   </div>
 
@@ -853,6 +856,8 @@
 
   <script>
     const STORAGE_KEY = "fpl_custom_alerts_v2";
+    const PREFS_KEY = "fpl_prefs_v1";
+    const LIGHTER_API = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails";
     const HORIZONS = {
       ewma5d: { short: "Next 5D", days: 5, grossKey: "grossEwma5d", minPart: 0.20, desc: "EWMA 5d projection" },
       flow1d: { short: "1D", days: 1, grossKey: "gross1d", minPart: 0.20, desc: "Latest session" },
@@ -870,6 +875,9 @@
     let tradeSize = 10000;
     let filter = "ALL";
     let freshOnly = false;
+    let lighterOnly = false;
+    let lighterMap = {};
+    let lighterLiveSynced = false;
     let liquidOnly = true;
     let flowGate = true;
     let visibleLimit = 12;
@@ -881,6 +889,8 @@
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
       if (Array.isArray(saved)) customItems = saved;
+      const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+      if (typeof prefs.lighterOnly === "boolean") lighterOnly = prefs.lighterOnly;
     } catch {}
 
     const selFrom = document.getElementById("sel-from");
@@ -908,6 +918,45 @@
 
     function saveCustom() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(customItems)); } catch {}
+    }
+
+    function savePrefs() {
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify({ lighterOnly })); } catch {}
+    }
+
+    function syncLighterLive() {
+      if (!matrix?.stocks) return;
+      const stockPrices = new Map(matrix.stocks.map((s) => [s.t, Number(s.p || 0)]));
+      fetch(LIGHTER_API)
+        .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then((data) => {
+          const obs = data?.order_book_details || [];
+          const next = {};
+          for (const o of obs) {
+            const sym = String(o.symbol || "").toUpperCase();
+            const sp = stockPrices.get(sym);
+            if (!sp || sp <= 0) continue;
+            const lp = Number(o.mark_price || o.last_trade_price || 0);
+            const ratio = lp / sp;
+            if (ratio < 0.75 || ratio > 1.33) continue;
+            const cfg = o.market_config || {};
+            if (o.status !== "active" || o.is_frozen || cfg.hidden || cfg.force_reduce_only) continue;
+            const imf = Number(o.min_initial_margin_fraction || 1000);
+            next[sym] = {
+              id: Number(o.market_id),
+              lev: imf > 0 ? Math.round(10000 / imf) : 10,
+              mark: Math.round(lp * 100) / 100,
+              volM: Math.round((Number(o.daily_quote_token_volume || 0) / 1e6) * 100) / 100,
+              oiM: Math.round((Number(o.open_interest_usd || 0) / 1e6) * 100) / 100
+            };
+          }
+          if (Object.keys(next).length > 0) {
+            lighterMap = next;
+            lighterLiveSynced = true;
+            render();
+          }
+        })
+        .catch(() => { /* silently keep baked-in matrix.lighter snapshot */ });
     }
 
     function classify(expRetPct, partPct, minPart, isCustom) {
@@ -1016,11 +1065,16 @@
       if (["0.7", "1.2", "2", "2.0"].includes(p.get("mult"))) mult = Number(p.get("mult"));
       if (["10000", "25000", "50000", "100000"].includes(p.get("size"))) tradeSize = Number(p.get("size"));
       if (p.get("fresh") === "1") freshOnly = true;
+      if (p.get("lighter") === "1") lighterOnly = true;
+      else if (p.get("lighter") === "0") lighterOnly = false;
       if (p.get("liq") === "0") liquidOnly = false;
       if (p.get("gate") === "0") flowGate = false;
       if (fromFund === toFund) toFund = fromFund === "SPY" ? "XSD" : "SPY";
       selFrom.value = fromFund;
       selTo.value = toFund;
+      if (matrix.lighter && Object.keys(lighterMap).length === 0) {
+        lighterMap = { ...matrix.lighter };
+      }
 
       document.getElementById("data-provenance").textContent =
         `SSGA ${matrix.flows_asof || matrix.holdings_asof} · ${matrix.stocks.length} stocks · ${matrix.etfs.length} ETFs`;
@@ -1033,6 +1087,13 @@
       document.querySelectorAll("[data-mult]").forEach((b) => b.classList.toggle("active", Number(b.dataset.mult) === mult));
       document.querySelectorAll("[data-size]").forEach((b) => b.classList.toggle("active", Number(b.dataset.size) === tradeSize));
       document.getElementById("btn-fresh").classList.toggle("active", freshOnly);
+      const lBtn = document.getElementById("btn-lighter");
+      const lCount = Object.keys(lighterMap).length;
+      lBtn.classList.toggle("active", lighterOnly);
+      lBtn.textContent = lCount > 0 ? `Lighter Only (${lCount})` : "Lighter Only";
+      lBtn.title = lighterLiveSynced
+        ? `Live-synced from Lighter API (${lCount} active openable equity perps; excludes reduce-only & crypto collisions)`
+        : `Showing active openable Lighter equity perps (${lCount}; excludes reduce-only & crypto collisions)`;
 
       const liqBtn = document.getElementById("btn-liq");
       liqBtn.classList.toggle("active", liquidOnly);
@@ -1179,11 +1240,16 @@
       const q = searchEl.value.trim().toLowerCase();
       let all = computeAlerts();
 
-      if (liquidOnly) all = all.filter((x) => x.custom || x.adv >= 250);
+      if (lighterOnly) {
+        all = all.filter((x) => Boolean(lighterMap[x.ticker]));
+      } else if (liquidOnly) {
+        all = all.filter((x) => x.custom || x.adv >= 250);
+      }
 
-      // Attach 5-day Fresh / Chased timing status to every row
+      // Attach 5-day Fresh / Chased timing status & Lighter metadata to every row
       for (const a of all) {
         a.timing = timingStatus(a.signal, a.r5, a.vol);
+        a.lighter = lighterMap[a.ticker] || null;
       }
 
       // Rank actionable BUY/SHORT alerts above flat SELL alerts, then by |E[r]|
@@ -1239,7 +1305,8 @@
         const sizingStr = (shL && shS)
           ? `Vol-neutral $${(tradeSize / 1000).toFixed(0)}k: Long ${shL} sh ${best.ticker} (${Math.round(wL * 100)}%) / Short ${shS} sh ${worst.ticker} (${Math.round(wS * 100)}%) · Est. ${fmtUsd(volNeutralPnl)}`
           : `${best.ticker} (${fmtRet(best.expRetPct)}) vs ${worst.ticker} (${fmtRet(worst.expRetPct)})`;
-        document.getElementById("pair-kicker").textContent = `${freshOnly ? "Fresh Pair" : "Top Pair"} · ${hm.short}`;
+        const scopePrefix = lighterOnly ? (freshOnly ? "Lighter Fresh Pair" : "Lighter Pair") : (freshOnly ? "Fresh Pair" : "Top Pair");
+        document.getElementById("pair-kicker").textContent = `${scopePrefix} · ${hm.short}`;
         document.getElementById("pair-title").textContent = `LONG ${best.ticker} / SHORT ${worst.ticker}`;
         document.getElementById("pair-desc").textContent = sizingStr;
         document.getElementById("pair-val").textContent = fmtRet(spread);
@@ -1294,7 +1361,10 @@
         const timingBadge = a.timing?.tag
           ? `<span class="tag ${a.timing.cls}" title="5-day move Z-score: ${a.timing.z5 >= 0 ? "+" : ""}${a.timing.z5.toFixed(2)}σ">${a.timing.tag}</span>`
           : "";
-        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}`;
+        const lighterBadge = a.lighter
+          ? `<span class="tag lighter" title="Tradable on Lighter (up to ${a.lighter.lev}x · Mark $${a.lighter.mark.toFixed(2)} · OI $${a.lighter.oiM.toFixed(2)}M)">Lighter ${a.lighter.lev}×</span>`
+          : "";
+        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}`;
 
         const meta = document.createElement("div");
         meta.className = "meta-line";
@@ -1345,15 +1415,28 @@
           const chips = a.drivers.map((d) => `<span class="drv-chip ${d.val >= 0 ? "pos" : "neg"}">${d.sym} ${fmtFlow(d.val)}</span>`).join("");
           drvHtml = `<div class="drv-list"><span style="color:var(--dim)">${unanimous ? "Unanimous:" : "Mixed:"}</span>${chips}</div>`;
         }
+        const lighterInfo = a.lighter
+          ? `<span>Lighter: <strong>$${a.lighter.mark.toFixed(2)}</strong> · ${a.lighter.lev}× · 24h Vol $${a.lighter.volM.toFixed(2)}M · OI $${a.lighter.oiM.toFixed(2)}M</span>`
+          : "";
         detMetrics.innerHTML =
           `<span>0.7–2.0× Band: <strong>${fmtRet(lo)} to ${fmtRet(hi)}</strong></span>` +
           posTxt +
+          lighterInfo +
           `<span>ADV: $${a.adv >= 1000 ? (a.adv / 1000).toFixed(1) + "B" : a.adv.toFixed(0) + "M"}/d</span>` +
           `<span>Vol: ${(a.vol * 100).toFixed(1)}%/d</span>` +
           drvHtml;
 
         const detBtns = document.createElement("div");
-        detBtns.style.cssText = "display:flex;gap:6px;";
+        detBtns.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+        if (a.lighter) {
+          const tradeLink = document.createElement("a");
+          tradeLink.className = "icon-btn auto-active";
+          tradeLink.href = `https://app.lighter.xyz/trade/${encodeURIComponent(a.ticker)}`;
+          tradeLink.target = "_blank";
+          tradeLink.rel = "noopener";
+          tradeLink.textContent = `Trade ${a.ticker} on Lighter ↗`;
+          detBtns.append(tradeLink);
+        }
         if (!a.custom && a.driver && mode !== "pair") {
           const drill = document.createElement("button");
           drill.type = "button";
@@ -1443,6 +1526,14 @@
       render();
     });
 
+    document.getElementById("btn-lighter").addEventListener("click", () => {
+      lighterOnly = !lighterOnly;
+      savePrefs();
+      visibleLimit = 12;
+      render();
+      showToast(lighterOnly ? `Filtered to ${Object.keys(lighterMap).length} Lighter symbols` : "Showing all 884 stocks");
+    });
+
     document.querySelectorAll("[data-filter]").forEach((btn) => {
       btn.addEventListener("click", () => { filter = btn.dataset.filter; visibleLimit = 12; render(); });
     });
@@ -1486,6 +1577,7 @@
       url.searchParams.set("mult", String(mult));
       url.searchParams.set("size", String(tradeSize));
       url.searchParams.set("fresh", freshOnly ? "1" : "0");
+      url.searchParams.set("lighter", lighterOnly ? "1" : "0");
       url.searchParams.set("liq", liquidOnly ? "1" : "0");
       url.searchParams.set("gate", flowGate ? "1" : "0");
       url.searchParams.delete("src");
@@ -1505,11 +1597,12 @@
 
     document.getElementById("btn-csv").addEventListener("click", () => {
       const hm = HORIZONS[horizon];
-      const header = "signal,horizon,ticker,name,route,price,target_price,delta_flow_m,pct_horizon_adv,daily_vol_pct,expected_return_pct\n";
+      const header = "signal,horizon,ticker,name,route,lighter_tradable,lighter_max_lev,price,target_price,delta_flow_m,pct_horizon_adv,daily_vol_pct,expected_return_pct\n";
       const body = currentComputed.map((a) => {
         const tgt = a.price ? (a.price * (1 + a.expRetPct / 100)).toFixed(2) : "";
         return [
           a.signal, hm.short, a.ticker, `"${(a.name || "").replace(/"/g, "")}"`, `"${a.route}"`,
+          a.lighter ? "yes" : "no", a.lighter ? a.lighter.lev : "",
           a.price || "", tgt, a.deltaFlowM.toFixed(2), a.partPct.toFixed(3), (a.vol * 100).toFixed(2), a.expRetPct.toFixed(2)
         ].join(",");
       }).join("\n");
@@ -1551,7 +1644,8 @@
       customItems = [];
       saveCustom();
       mode = "auto"; horizon = "ewma5d"; fromFund = "SPY"; toFund = "XSD";
-      pairAutoT = true; mult = 1.2; tradeSize = 10000; filter = "ALL"; freshOnly = false; liquidOnly = true; flowGate = true;
+      pairAutoT = true; mult = 1.2; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; liquidOnly = true; flowGate = true;
+      savePrefs();
       visibleLimit = 12; expandedIds.clear(); searchEl.value = "";
       history.replaceState(null, "", location.pathname);
       render();
@@ -1566,6 +1660,7 @@
       else if (k === "3") { horizon = "flow5d"; render(); }
       else if (k === "4") { horizon = "flow20d"; render(); }
       else if (k === "f" && mode === "pair") { document.getElementById("btn-flip").click(); }
+      else if (k === "l") { document.getElementById("btn-lighter").click(); }
       else if (k === "a") { filter = "ALL"; render(); }
       else if (k === "b") { filter = "BUY"; render(); }
       else if (k === "s") { filter = "SELL"; render(); }
@@ -1594,7 +1689,7 @@
 
     fetch("data/live_matrix.json")
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then((data) => { matrix = data; hydrateFromUrl(); render(); })
+      .then((data) => { matrix = data; hydrateFromUrl(); render(); syncLighterLive(); })
       .catch((err) => {
         document.getElementById("data-provenance").textContent = "Failed to load live_matrix.json (" + err.message + ")";
       });
