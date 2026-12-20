@@ -281,14 +281,15 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
         return None
 
 
-def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
-    """Fetch active, openable Lighter equity perps + live funding rates & L2 book spread/depth.
+def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dict]:
+    """Fetch active, openable Lighter equity perps + SPY/QQQ hedges, funding rates & L2 depth.
 
     Price-parity check (0.75 <= mark_price / equity_price <= 1.33) prevents
     same-ticker crypto collisions (e.g., DASH, MET, SKY).
     """
     stock_prices = {s["t"]: float(s["p"]) for s in stocks_out if s.get("p")}
     tradable: dict[str, dict] = {}
+    hedges: dict[str, dict] = {}
     reduce_only: list[str] = []
     try:
         raw = http_get(LIGHTER_DETAILS_URL, timeout=15)
@@ -306,21 +307,34 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
 
         for o in obs:
             sym = (o.get("symbol") or "").upper()
-            if sym not in stock_prices:
-                continue
-            lp = float(o.get("mark_price") or o.get("last_trade_price") or 0.0)
-            sp = stock_prices[sym]
-            if sp <= 0 or not (0.75 <= (lp / sp) <= 1.33):
-                continue
             cfg = o.get("market_config") or {}
             if o.get("status") != "active" or o.get("is_frozen") or cfg.get("hidden"):
+                continue
+            mid = int(o["market_id"])
+            imf = int(o.get("min_initial_margin_fraction") or 1000)
+            lp = float(o.get("mark_price") or o.get("last_trade_price") or 0.0)
+            fr8h = funding_by_mid.get(mid, float(o.get("base_interest_rate") or 0.0032) / 100.0)
+
+            if sym in ("SPY", "QQQ") and not cfg.get("force_reduce_only") and lp > 0:
+                hedges[sym] = {
+                    "id": mid,
+                    "lev": round(10000 / imf) if imf > 0 else 20,
+                    "mark": round(lp, 2),
+                    "volM": round(float(o.get("daily_quote_token_volume") or 0.0) / 1e6, 2),
+                    "oiM": round(float(o.get("open_interest_usd") or 0.0) / 1e6, 2),
+                    "fr8h": round(fr8h, 7),
+                    "frApr": round(fr8h * 3.0 * 365.0 * 100.0, 2),
+                }
+                continue
+
+            if sym not in stock_prices:
+                continue
+            sp = stock_prices[sym]
+            if sp <= 0 or not (0.75 <= (lp / sp) <= 1.33):
                 continue
             if cfg.get("force_reduce_only"):
                 reduce_only.append(sym)
                 continue
-            mid = int(o["market_id"])
-            imf = int(o.get("min_initial_margin_fraction") or 1000)
-            fr8h = funding_by_mid.get(mid, float(o.get("base_interest_rate") or 0.0032) / 100.0)
             tradable[sym] = {
                 "id": mid,
                 "lev": round(10000 / imf) if imf > 0 else 10,
@@ -331,7 +345,7 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
                 "frApr": round(fr8h * 3.0 * 365.0 * 100.0, 2),
             }
 
-        # Fetch top-5 L2 spread & depth concurrently for matched equity perps
+        # Fetch top-5 L2 spread & depth concurrently for matched equity perps + SPY/QQQ hedges
         def probe_book(item: tuple[str, dict]) -> tuple[str, float | None, float, float]:
             sym, info = item
             try:
@@ -348,17 +362,19 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str]]:
             except Exception:
                 return sym, None, 0.0, 0.0
 
+        combined = list(tradable.items()) + list(hedges.items())
         with ThreadPoolExecutor(max_workers=10) as ex:
-            for sym, spr, bid_k, ask_k in ex.map(probe_book, tradable.items()):
+            for sym, spr, bid_k, ask_k in ex.map(probe_book, combined):
+                target_dict = tradable if sym in tradable else hedges
                 if spr is not None:
-                    tradable[sym]["sprBps"] = spr
-                tradable[sym]["bidK"] = bid_k
-                tradable[sym]["askK"] = ask_k
+                    target_dict[sym]["sprBps"] = spr
+                target_dict[sym]["bidK"] = bid_k
+                target_dict[sym]["askK"] = ask_k
 
-        print(f"Matched {len(tradable)} active Lighter equities with funding & L2 depth (excluded reduce-only: {sorted(reduce_only)})")
+        print(f"Matched {len(tradable)} active Lighter equities + {len(hedges)} index hedges (excluded reduce-only: {sorted(reduce_only)})")
     except Exception as exc:
         print(f"WARN: Lighter API fetch skipped ({exc})", file=sys.stderr)
-    return tradable, sorted(set(reduce_only))
+    return tradable, sorted(set(reduce_only)), hedges
 
 
 def main() -> int:
@@ -500,7 +516,7 @@ def main() -> int:
         "spy20d": nav_results.get("SPY", {}).get("flow20d", 0.0),
     }
 
-    lighter_map, lighter_ro = fetch_lighter_equities(stocks_out)
+    lighter_map, lighter_ro, lighter_hedges = fetch_lighter_equities(stocks_out)
 
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -509,8 +525,9 @@ def main() -> int:
         "market_asof": market_asof,
         "flow_summary": flow_summary,
         "lighter": lighter_map,
+        "lighter_hedges": lighter_hedges,
         "lighter_reduce_only": lighter_ro,
-        "source_note": "Official SSGA daily holdings & NAV/shares-outstanding XLSX + Yahoo Finance 20d ADV/vol + Lighter public orderBookDetails API.",
+        "source_note": "Official SSGA daily holdings & NAV/shares-outstanding XLSX + Yahoo Finance 20d ADV/vol + Lighter public orderBookDetails/funding API.",
         "etfs": etfs_out,
         "stocks": stocks_out,
     }
@@ -579,8 +596,8 @@ def update_signal_ledger(ledger_path: Path, payload: dict) -> None:
         elif er <= -0.35:
             shorts.append(rec)
 
-    buys.sort(key=lambda x: x["er"], reverse=True)
-    shorts.sort(key=lambda x: x["er"])
+    buys.sort(key=lambda x: x["er"] / (x["vol"] * math.sqrt(5) * 100.0) if x["vol"] > 0 else 0.0, reverse=True)
+    shorts.sort(key=lambda x: x["er"] / (x["vol"] * math.sqrt(5) * 100.0) if x["vol"] > 0 else 0.0)
 
     # Settle prior unsettled entries once >= 7 calendar days (~5 trading sessions) have elapsed
     today_dt = datetime.strptime(asof, "%Y-%m-%d")
