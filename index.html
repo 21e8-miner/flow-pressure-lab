@@ -668,7 +668,7 @@
     <section class="toolbar" aria-label="Scanner mode and horizon">
       <div class="toolbar-row">
         <div class="seg" role="group" aria-label="Scanner mode">
-          <button type="button" class="active" data-mode="auto">Live 19-ETF</button>
+          <button type="button" class="active" data-mode="auto">Live ETFs</button>
           <button type="button" data-mode="pair">Single Pair</button>
           <button type="button" data-mode="twosided">Two-Sided</button>
         </div>
@@ -735,6 +735,7 @@
         <div class="setting-item">
           <button type="button" id="btn-liq" class="toggle-btn active" title="Only stocks with 20d ADV >= $250M">Liquid ≥$250M: ON</button>
           <button type="button" id="btn-flowgate" class="toggle-btn active" title="Require real dollar pressure (>=0.20% of H-day ADV) to avoid vol-only noise">Real Flow Gate: ON</button>
+          <button type="button" id="btn-earngate" class="toggle-btn active" title="Exclude stocks reporting earnings within 7 days from Top Pair / Basket">Skip Earnings ≤7d: ON</button>
         </div>
       </div>
     </section>
@@ -901,6 +902,7 @@
     let lighterLiveSynced = false;
     let liquidOnly = true;
     let flowGate = true;
+    let skipEarnings = true;
     let visibleLimit = 12;
     let expandedIds = new Set();
     let customItems = [];
@@ -981,8 +983,10 @@
             }
             const sp = stockPrices.get(sym);
             if (!sp || sp <= 0) continue;
+            const bir = Number(o.base_interest_rate ?? 0.01);
+            if (bir >= 0.008) continue;
             const ratio = lp / sp;
-            if (ratio < 0.75 || ratio > 1.33) continue;
+            if (ratio < 0.88 || ratio > 1.14) continue;
             const prev = lighterMap[sym] || {};
             next[sym] = {
               ...prev,
@@ -1042,6 +1046,21 @@
       const badBasis = isShort ? (basisPct <= -0.45) : (basisPct >= 0.45);
       const goodBasis = isShort ? (basisPct >= 0.45) : (basisPct <= -0.45);
       return { fundCarryPct, sprCostPct, netEdgePct, minDepthK, isThin, basisPct, badBasis, goodBasis, frApr: l.frApr ?? (fr8h * 3 * 365 * 100) };
+    }
+
+    function daysUntilEarn(earnStr) {
+      if (!earnStr) return null;
+      const refStr = matrix?.market_asof || new Date().toISOString().slice(0, 10);
+      const t0 = Date.parse(refStr + "T00:00:00Z");
+      const t1 = Date.parse(earnStr + "T00:00:00Z");
+      if (!Number.isFinite(t0) || !Number.isFinite(t1)) return null;
+      return Math.round((t1 - t0) / 86400000);
+    }
+
+    function fmtShortDate(iso) {
+      const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const parts = iso.split("-");
+      return `${m[Number(parts[1]) - 1]} ${Number(parts[2])}`;
     }
 
     function classify(expRetPct, partPct, minPart, isCustom) {
@@ -1156,6 +1175,7 @@
       else if (p.get("lighter") === "0") lighterOnly = false;
       if (p.get("liq") === "0") liquidOnly = false;
       if (p.get("gate") === "0") flowGate = false;
+      if (p.get("earn") === "0") skipEarnings = false;
       if (fromFund === toFund) toFund = fromFund === "SPY" ? "XSD" : "SPY";
       selFrom.value = fromFund;
       selTo.value = toFund;
@@ -1191,6 +1211,10 @@
       gateBtn.classList.toggle("active", flowGate);
       gateBtn.textContent = `Real Flow Gate: ${flowGate ? "ON" : "OFF"}`;
 
+      const earnBtn = document.getElementById("btn-earngate");
+      earnBtn.classList.toggle("active", skipEarnings);
+      earnBtn.textContent = `Skip Earnings ≤7d: ${skipEarnings ? "ON" : "OFF"}`;
+
       document.getElementById("pair-row").hidden = mode !== "pair";
       document.getElementById("status-line").hidden = mode === "pair";
 
@@ -1205,8 +1229,9 @@
         document.getElementById("wave-summary").innerHTML =
           `<strong>Two-Sided Mode</strong> (${hm.short}): S&amp;P 500 names supported in both SPY inflows &amp; defensive XLP/XLU/XLV shifts`;
       } else {
+        const nonSpyCount = Math.max(1, (matrix.etfs?.length || 26) - 1);
         document.getElementById("wave-summary").innerHTML =
-          `Auto Wave (<strong>${hm.short}</strong> · ${hm.desc}): <strong>${fmtFlow(grossM, false)}</strong> across 18 SPDRs`;
+          `Auto Wave (<strong>${hm.short}</strong> · ${hm.desc}): <strong>${fmtFlow(grossM, false)}</strong> across ${nonSpyCount} SPDRs`;
       }
       document.getElementById("spy-summary").innerHTML =
         `SPY (${hm.short}): <strong style="color:${spyFlow >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyFlow)}</strong>`;
@@ -1237,7 +1262,7 @@
           out.push({
             id: `2s_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
             driver: bestDef, route: `SPY + ${bestDef}`,
-            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
+            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
             deltaFlowM: totalFlow, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(totalFlow, s.adv, s.vol, 0.7),
             highRet: kyleImpactPct(totalFlow, s.adv, s.vol, 2.0),
@@ -1250,14 +1275,19 @@
         const nonSpy = matrix.etfs.filter((e) => e.sym !== "SPY");
         for (const s of matrix.stocks) {
           const wSpy = s.w.SPY || 0;
-          let netFlow = 0;
+          let netFlow = 0, net5d = 0, net20d = 0;
           const contribs = [];
           for (const e of nonSpy) {
+            const dw = (s.w[e.sym] || 0) - wSpy;
+            if (!dw) continue;
             const f = Number(e[horizon] || 0);
-            if (!f) continue;
-            const c = f * ((s.w[e.sym] || 0) - wSpy);
-            netFlow += c;
-            if (Math.abs(c) >= 0.1) contribs.push({ sym: e.sym, val: c });
+            if (f) {
+              const c = f * dw;
+              netFlow += c;
+              if (Math.abs(c) >= 0.1) contribs.push({ sym: e.sym, val: c });
+            }
+            net5d += Number(e.flow5d || 0) * dw;
+            net20d += Number(e.flow20d || 0) * dw;
           }
           if (Math.abs(netFlow) < 0.25) continue;
           contribs.sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
@@ -1265,10 +1295,18 @@
           const topContrib = contribs[0] ? contribs[0].val : 0;
           const partPct = (Math.abs(netFlow) / (s.adv * days)) * 100;
           const expRet = kyleImpactPct(netFlow, s.adv, s.vol, mult);
+          const pace5 = net5d / 5, pace20 = net20d / 20;
+          let flowTrend = null;
+          if (Math.abs(pace20) > 0.05) {
+            const sameDir = (pace5 * pace20) > 0;
+            const ratio = Math.abs(pace5) / Math.abs(pace20);
+            if (sameDir && ratio >= 1.35) flowTrend = { label: `Accel ${Math.min(ratio, 9.9).toFixed(1)}×`, pos: true };
+            else if (!sameDir || ratio <= 0.55) flowTrend = { label: sameDir ? "Fading" : "Reversing", pos: false };
+          }
           out.push({
             id: `auto_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
-            driver: topDriver, route: topDriver, drivers: contribs.slice(0, 3),
-            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
+            driver: topDriver, route: topDriver, drivers: contribs.slice(0, 3), flowTrend,
+            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
             deltaFlowM: netFlow, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(netFlow, s.adv, s.vol, 0.7),
             highRet: kyleImpactPct(netFlow, s.adv, s.vol, 2.0),
@@ -1291,7 +1329,7 @@
             id: `pair_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
             driver: toFund !== "SPY" ? toFund : fromFund,
             route: `${fromFund}→${toFund}`,
-            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol,
+            price: s.p, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
             deltaFlowM, partPct, expRetPct: expRet,
             lowRet: kyleImpactPct(deltaFlowM, s.adv, s.vol, 0.7),
             highRet: kyleImpactPct(deltaFlowM, s.adv, s.vol, 2.0),
@@ -1334,12 +1372,14 @@
         all = all.filter((x) => x.custom || x.adv >= 250);
       }
 
-      // Attach timing, Lighter execution metrics, and Risk-Adjusted IR Score to every row
+      // Attach timing, earnings proximity, Lighter execution metrics, and Risk-Adjusted IR Score
       const hSqrt = Math.sqrt(hm.days);
       for (const a of all) {
         a.timing = timingStatus(a.signal, a.r5, a.vol);
         a.lighter = lighterMap[a.ticker] || null;
         a.lExec = lighterExec(a, hm);
+        a.earnDays = daysUntilEarn(a.earn);
+        a.earnSoon = a.earnDays != null && a.earnDays >= 0 && a.earnDays <= 7;
         const hVolPct = (a.vol || 0.02) * hSqrt * 100;
         const effectiveEdge = (lighterOnly && a.lExec) ? a.lExec.netEdgePct : Math.abs(a.expRetPct);
         a.ir = hVolPct > 0 ? (effectiveEdge / hVolPct) : 0;
@@ -1373,9 +1413,12 @@
         else if (f === "SELL") btn.textContent = `SELL (${sells.length})`;
       });
 
-      // Top Trade Banner: In Lighter Only mode, default to Deep-Book Vol-Parity Basket vs Short SPY/QQQ
-      const best = buys[0] || [...pool].sort((a, b) => signedRank(b) - signedRank(a))[0];
-      const worst = shorts[0] || [...pool].sort((a, b) => signedRank(a) - signedRank(b))[0];
+      // Top Trade Banner: In Lighter Only mode, default to Beta-Neutral Deep-Book Vol-Parity Basket vs Short SPY/QQQ
+      const bannerPool = skipEarnings ? pool.filter((x) => !x.earnSoon) : pool;
+      const bBuys = bannerPool.filter((x) => x.signal === "BUY").sort((a, b) => signedRank(b) - signedRank(a));
+      const bShorts = bannerPool.filter((x) => x.signal === "SHORT").sort((a, b) => signedRank(a) - signedRank(b));
+      const best = bBuys[0] || [...bannerPool].sort((a, b) => signedRank(b) - signedRank(a))[0];
+      const worst = bShorts[0] || [...bannerPool].sort((a, b) => signedRank(a) - signedRank(b))[0];
       const banner = document.getElementById("pair-banner");
       const hedgeSeg = document.getElementById("hedge-seg");
       const hedgeBtn = document.getElementById("btn-hedge-trade");
@@ -1387,14 +1430,16 @@
       const useIndexHedge = lighterOnly && mode !== "twosided" && (lighterHedge === "spy" || lighterHedge === "qqq");
       if (useIndexHedge) {
         const hSym = lighterHedge.toUpperCase();
+        const betaKey = hSym === "SPY" ? "bS" : "bQ";
         const hInfo = lighterHedges[hSym] || { mark: hSym === "SPY" ? 727.9 : 676.9, lev: hSym === "SPY" ? 50 : 30, sprBps: 0.4, oiM: 20 };
-        // Pick up to top 3 deep-book, non-rich-basis IR-ranked BUYs (fallback to any BUY if strict set empty)
-        const cleanBuys = buys.filter((x) => !x.lExec?.isThin && !x.lExec?.badBasis);
-        const legs = (cleanBuys.length ? cleanBuys : buys).slice(0, 3);
+        // Pick up to top 3 deep-book, non-rich-basis, no-imminent-earnings IR-ranked BUYs
+        const cleanBuys = bBuys.filter((x) => !x.lExec?.isThin && !x.lExec?.badBasis);
+        const legs = (cleanBuys.length ? cleanBuys : bBuys).slice(0, 3);
         if (legs.length > 0) {
           const invSum = legs.reduce((acc, x) => acc + (x.vol > 0 ? 1 / x.vol : 1), 0);
           const legDesc = [];
           let wAvgNet = 0;
+          let basketBeta = 0;
           const ticketLegs = [];
           for (const x of legs) {
             const w = (x.vol > 0 ? 1 / x.vol : 1) / invSum;
@@ -1403,25 +1448,28 @@
             const sh = Math.max(1, Math.round(usd / px));
             const net = x.lExec ? x.lExec.netEdgePct : x.expRetPct;
             wAvgNet += w * net;
+            basketBeta += w * (x[betaKey] ?? 1.0);
             legDesc.push(`${x.ticker} ${Math.round(w * 100)}% (${sh} sh)`);
-            ticketLegs.push(`LONG ${x.ticker} $${Math.round(usd)} (${sh} sh @ ~$${px.toFixed(2)}, ${Math.round(w * 100)}%)`);
+            ticketLegs.push(`LONG ${x.ticker} $${Math.round(usd)} (${sh} sh @ ~$${px.toFixed(2)}, ${Math.round(w * 100)}%, β=${(x[betaKey] ?? 1.0).toFixed(2)})`);
           }
-          // Short SPY/QQQ receives positive funding carry (+fr8h*periods) minus tiny spread
+          // True beta-neutral hedge notional = tradeSize * basketBeta
+          const hedgeUsd = tradeSize * basketBeta;
           const hPeriods = (hm.calDays || hm.days) * 3;
-          const hFund = Number(hInfo.fr8h || 3.2e-5) * hPeriods * 100;
-          const hNetAlpha = wAvgNet + hFund - (Number(hInfo.sprBps || 0.4) / 100);
-          const hSh = (tradeSize / hInfo.mark).toFixed(1);
+          const hFund = Number(hInfo.fr8h || 3.2e-5) * hPeriods * 100 * basketBeta;
+          const hSpr = (Number(hInfo.sprBps || 0.4) / 100) * basketBeta;
+          const hNetAlpha = wAvgNet + hFund - hSpr;
+          const hSh = (hedgeUsd / hInfo.mark).toFixed(1);
           const estPnl = tradeSize * (hNetAlpha / 100);
-          document.getElementById("pair-kicker").textContent = `Lighter ${hSym}-Hedged Basket · ${hm.short}`;
+          document.getElementById("pair-kicker").textContent = `β-Neutral ${hSym} Basket · ${hm.short}`;
           document.getElementById("pair-title").textContent = `LONG ${legs.map((x) => x.ticker).join(" + ")} / SHORT ${hSym}`;
           document.getElementById("pair-desc").textContent =
-            `Vol-parity $${(tradeSize / 1000).toFixed(0)}k: ${legDesc.join(" · ")} vs Short ${hSh} sh ${hSym} (${hInfo.lev}×, ${hInfo.sprBps ?? 0.4} bps) · Net Est. ${fmtUsd(estPnl)}`;
+            `$${(tradeSize / 1000).toFixed(0)}k Vol-Parity: ${legDesc.join(" · ")} vs Short $${(hedgeUsd / 1000).toFixed(1)}k ${hSym} (${hSh} sh · β=${basketBeta.toFixed(2)}, ${hInfo.lev}×) · Net Est. ${fmtUsd(estPnl)}`;
           document.getElementById("pair-val").textContent = fmtRet(hNetAlpha);
           hedgeBtn.href = `https://app.lighter.xyz/trade/${hSym}`;
           hedgeBtn.textContent = `Short ${hSym} ↗`;
           hedgeBtn.hidden = false;
           copyPairBtn.textContent = "Copy Basket";
-          currentPairText = `[LIGHTER ${hSym}-HEDGED BASKET | ${hm.short}] ${ticketLegs.join(" + ")} | HEDGE: SHORT ${hSym} $${tradeSize} (${hSh} sh @ ~$${hInfo.mark.toFixed(2)}, ${hInfo.lev}x) | Net Alpha Est: ${fmtRet(hNetAlpha)} (${fmtUsd(estPnl)})`;
+          currentPairText = `[LIGHTER β-NEUTRAL ${hSym} BASKET | ${hm.short}] ${ticketLegs.join(" + ")} | HEDGE: SHORT ${hSym} $${Math.round(hedgeUsd)} (${hSh} sh @ ~$${hInfo.mark.toFixed(2)}, β=${basketBeta.toFixed(2)}, ${hInfo.lev}x) | Net Alpha Est: ${fmtRet(hNetAlpha)} (${fmtUsd(estPnl)})`;
           banner.style.display = "flex";
         } else {
           banner.style.display = "none";
@@ -1521,7 +1569,10 @@
         const basisBadge = (lighterOnly && lExec && (lExec.badBasis || lExec.goodBasis))
           ? `<span class="tag ${lExec.goodBasis ? "fresh" : "chased"}" title="Lighter perp mark ($${a.lighter.mark.toFixed(2)}) vs cash close ($${a.price?.toFixed(2)}): ${lExec.basisPct >= 0 ? "+" : ""}${lExec.basisPct.toFixed(2)}%">${lExec.goodBasis ? "Discount" : "Rich"} ${lExec.basisPct >= 0 ? "+" : "−"}${Math.abs(lExec.basisPct).toFixed(1)}%</span>`
           : "";
-        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}${thinBadge}${basisBadge}`;
+        const earnBadge = a.earnSoon
+          ? `<span class="tag chased" title="Upcoming earnings on ${a.earn} (${a.earnDays}d away) — elevated gap risk">Earn ${fmtShortDate(a.earn)}</span>`
+          : "";
+        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}${thinBadge}${basisBadge}${earnBadge}`;
 
         const meta = document.createElement("div");
         meta.className = "meta-line";
@@ -1586,11 +1637,17 @@
             ` · <strong style="color:${lExec.netEdgePct > 0 ? "var(--buy)" : "var(--short)"}">Net Edge ${fmtRet(lExec.netEdgePct)}</strong>` +
             ` · OI $${a.lighter.oiM.toFixed(2)}M</span>`
           : "";
+        const trendHtml = a.flowTrend
+          ? `<span>Pace: <strong style="color:${a.flowTrend.pos ? "var(--buy)" : "var(--sell)"}">${a.flowTrend.label}</strong></span>`
+          : "";
+        const betaEarnHtml = `<span>β_SPY ${(a.bS ?? 1.0).toFixed(2)}${a.earn ? ` · Next Earn ${a.earn}` : ""}</span>`;
         detMetrics.innerHTML =
           `<span>0.7–2.0× Band: <strong>${fmtRet(lo)} to ${fmtRet(hi)}</strong></span>` +
           riskPlan +
           posTxt +
           lighterInfo +
+          trendHtml +
+          betaEarnHtml +
           `<span>ADV: $${a.adv >= 1000 ? (a.adv / 1000).toFixed(1) + "B" : a.adv.toFixed(0) + "M"}/d</span>` +
           `<span>Vol: ${(a.vol * 100).toFixed(1)}%/d</span>` +
           drvHtml;
@@ -1732,6 +1789,7 @@
 
     document.getElementById("btn-liq").addEventListener("click", () => { liquidOnly = !liquidOnly; visibleLimit = 12; render(); });
     document.getElementById("btn-flowgate").addEventListener("click", () => { flowGate = !flowGate; visibleLimit = 12; render(); });
+    document.getElementById("btn-earngate").addEventListener("click", () => { skipEarnings = !skipEarnings; visibleLimit = 12; render(); });
 
     selFrom.addEventListener("change", () => {
       fromFund = selFrom.value;
@@ -1774,6 +1832,7 @@
       url.searchParams.set("lighter", lighterOnly ? "1" : "0");
       url.searchParams.set("liq", liquidOnly ? "1" : "0");
       url.searchParams.set("gate", flowGate ? "1" : "0");
+      url.searchParams.set("earn", skipEarnings ? "1" : "0");
       url.searchParams.delete("src");
       if (mode === "pair") {
         url.searchParams.set("from", fromFund);
@@ -1838,7 +1897,7 @@
       customItems = [];
       saveCustom();
       mode = "auto"; horizon = "ewma5d"; fromFund = "SPY"; toFund = "XSD";
-      pairAutoT = true; mult = 1.2; rankBy = "ir"; lighterHedge = "spy"; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; liquidOnly = true; flowGate = true;
+      pairAutoT = true; mult = 1.2; rankBy = "ir"; lighterHedge = "spy"; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; liquidOnly = true; flowGate = true; skipEarnings = true;
       savePrefs();
       visibleLimit = 12; expandedIds.clear(); searchEl.value = "";
       history.replaceState(null, "", location.pathname);

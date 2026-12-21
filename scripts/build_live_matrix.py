@@ -30,32 +30,40 @@ USER_AGENT = "Mozilla/5.0 (compatible; FlowPressureLab/0.7; +https://github.com/
 
 SSGA_FUNDS = [
     ("SPY", "S&P 500 Broad Market", "Broad"),
+    ("DIA", "Dow Jones 30", "Broad"),
     ("XLP", "Consumer Staples", "Defensive"),
     ("XLU", "Utilities", "Defensive"),
     ("XLV", "Health Care", "Defensive"),
     ("XLK", "Technology", "Growth"),
     ("XSD", "S&P Semiconductors", "Thematic"),
+    ("XNTK", "NYSE Technology", "Thematic"),
+    ("XSW", "Software & Services", "Thematic"),
     ("XLC", "Communication Services", "Growth"),
     ("XLY", "Consumer Discretionary", "Cyclical"),
     ("XLF", "Financials", "Cyclical"),
     ("XLE", "Energy", "Cyclical"),
+    ("XOP", "Oil & Gas E&P", "Thematic"),
     ("XLI", "Industrials", "Cyclical"),
     ("XLB", "Materials", "Cyclical"),
+    ("XME", "Metals & Mining", "Thematic"),
     ("XLRE", "Real Estate", "Defensive"),
     ("XBI", "Biotech", "Thematic"),
     ("XAR", "Aerospace & Defense", "Thematic"),
     ("XHB", "Homebuilders", "Thematic"),
+    ("XRT", "S&P Retail", "Thematic"),
     ("KRE", "Regional Banks", "Thematic"),
+    ("KBE", "S&P Bank", "Thematic"),
     ("SPYG", "S&P 500 Growth", "Style"),
     ("SPYV", "S&P 500 Value", "Style"),
 ]
 
 SSGA_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/holdings-daily-us-en-{sym}.xlsx"
 SSGA_NAVHIST_URL = "https://www.ssga.com/us/en/institutional/library-content/products/fund-data/etfs/us/navhist-us-en-{sym}.xlsx"
-YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2mo&interval=1d"
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d"
 LIGHTER_DETAILS_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails"
 LIGHTER_FUNDING_URL = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates"
 LIGHTER_BOOK_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?market_id={mid}&limit=5"
+TV_SCAN_URL = "https://scanner.tradingview.com/america/scan"
 
 
 def http_get(url: str, timeout: int = 20) -> bytes:
@@ -268,6 +276,15 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
         else:
             daily_vol = 0.018
 
+        # Daily log returns mapped by date for OLS Beta calculation (last 45 sessions)
+        ret_by_date: dict[str, float] = {}
+        recent45 = triples[-46:]
+        for idx in range(1, len(recent45)):
+            a0, a1, ts1 = recent45[idx - 1][1], recent45[idx][1], recent45[idx][3]
+            if a0 > 0 and a1 > 0:
+                d_str = datetime.fromtimestamp(ts1, timezone.utc).strftime("%Y-%m-%d")
+                ret_by_date[d_str] = math.log(a1 / a0)
+
         return {
             "price": round(last_close, 2),
             "lastDate": last_date,
@@ -276,9 +293,58 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
             "advM": round(adv_usd_m, 2),
             "dailyVol": round(daily_vol, 5),
             "annVol": round(daily_vol * math.sqrt(252), 4),
+            "retMap": ret_by_date,
         }
     except Exception:
         return None
+
+
+def compute_ols_beta(stock_rets: dict[str, float], bench_rets: dict[str, float]) -> float | None:
+    """Compute 40-session OLS beta = Cov(r_i, r_b) / Var(r_b), clamped to [0.25, 3.0]."""
+    common = [d for d in stock_rets if d in bench_rets]
+    if len(common) < 15:
+        return None
+    xs = [bench_rets[d] for d in common]
+    ys = [stock_rets[d] for d in common]
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    var_x = sum((x - mx) ** 2 for x in xs)
+    if var_x <= 1e-12:
+        return None
+    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    beta = cov / var_x
+    return round(max(0.25, min(3.0, beta)), 2)
+
+
+def fetch_tv_earnings_and_beta() -> dict[str, tuple[str | None, float | None]]:
+    """Single-POST fetch of next earnings date & 1y beta for top 3,000 US stocks."""
+    out: dict[str, tuple[str | None, float | None]] = {}
+    try:
+        body = json.dumps({
+            "filter": [
+                {"left": "exchange", "operation": "in_range", "right": ["NYSE", "NASDAQ", "AMEX"]},
+                {"left": "market_cap_basic", "operation": "greater", "right": 300000000},
+            ],
+            "options": {"lang": "en"},
+            "columns": ["name", "earnings_release_next_date", "beta_1_year"],
+            "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+            "range": [0, 3000],
+        }).encode("utf-8")
+        req = Request(TV_SCAN_URL, data=body, headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"})
+        with urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+        for row in data.get("data") or []:
+            sym, nts, b1y = row.get("d") or [None, None, None]
+            if not sym:
+                continue
+            t = str(sym).upper().replace(".", "-")
+            nd = datetime.fromtimestamp(nts, timezone.utc).strftime("%Y-%m-%d") if nts else None
+            beta = round(float(b1y), 2) if b1y is not None else None
+            out[t] = (nd, beta)
+        print(f"Fetched TradingView earnings/beta metadata for {len(out)} US stocks")
+    except Exception as exc:
+        print(f"WARN: TradingView earnings fetch skipped ({exc})", file=sys.stderr)
+    return out
 
 
 def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dict]:
@@ -330,7 +396,11 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
             if sym not in stock_prices:
                 continue
             sp = stock_prices[sym]
-            if sp <= 0 or not (0.75 <= (lp / sp) <= 1.33):
+            # Lighter equity perps use base_interest_rate ~0.0032 (3.5% APR); crypto perps (VVV/DASH/MET/SKY) use 0.0100
+            bir = float(o.get("base_interest_rate") or 0.01)
+            if bir >= 0.008:
+                continue
+            if sp <= 0 or not (0.88 <= (lp / sp) <= 1.14):
                 continue
             if cfg.get("force_reduce_only"):
                 reduce_only.append(sym)
@@ -422,9 +492,9 @@ def main() -> int:
         for t, sec in fr["sectors"].items():
             ticker_sectors.setdefault(t, sec)
 
-    # Fetch live ETF stats + stock ADV/price/vol concurrently
-    fetch_syms = sorted(all_tickers | set(ordered_funds))
-    print(f"Fetching Yahoo Finance 20d ADV, price & volatility for {len(fetch_syms)} symbols...")
+    # Fetch live ETF stats + QQQ benchmark + stock ADV/price/vol concurrently
+    fetch_syms = sorted(all_tickers | set(ordered_funds) | {"QQQ"})
+    print(f"Fetching Yahoo Finance 20d ADV, price, volatility & beta for {len(fetch_syms)} symbols...")
     mkt: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=16) as ex:
         futs = {ex.submit(fetch_yahoo_stats, s): s for s in fetch_syms}
@@ -437,6 +507,10 @@ def main() -> int:
                 mkt[s] = st
             if done % 150 == 0 or done == len(fetch_syms):
                 print(f"  ... {done}/{len(fetch_syms)} ({len(mkt)} ok)")
+
+    tv_meta = fetch_tv_earnings_and_beta()
+    spy_rets = mkt.get("SPY", {}).get("retMap") or {}
+    qqq_rets = mkt.get("QQQ", {}).get("retMap") or {}
 
     spy_ret5d = mkt.get("SPY", {}).get("ret5d", 0.0)
     etfs_out = []
@@ -486,7 +560,12 @@ def main() -> int:
                     inferred_sector = sector_etf_labels[sym]
         if not w_map:
             continue
-        stocks_out.append({
+        b_spy = compute_ols_beta(st.get("retMap") or {}, spy_rets)
+        b_qqq = compute_ols_beta(st.get("retMap") or {}, qqq_rets)
+        tv_earn, tv_beta = tv_meta.get(t, (None, None))
+        if b_spy is None and tv_beta is not None:
+            b_spy = round(max(0.25, min(3.0, tv_beta)), 2)
+        rec = {
             "t": t,
             "n": ticker_names.get(t, t),
             "s": inferred_sector,
@@ -495,8 +574,13 @@ def main() -> int:
             "r5": st["ret5d"],
             "adv": st["advM"],
             "vol": st["dailyVol"],
+            "bS": b_spy if b_spy is not None else 1.0,
+            "bQ": b_qqq if b_qqq is not None else 1.0,
             "w": w_map,
-        })
+        }
+        if tv_earn:
+            rec["earn"] = tv_earn
+        stocks_out.append(rec)
 
     # Determine canonical dates & gross non-SPY rotation flow wave totals ($M)
     asof_dates = [fund_results[s]["asof"] for s in ordered_funds if fund_results[s]["asof"]]
