@@ -1940,14 +1940,14 @@
       }
     }
 
-    fetch("data/live_matrix.json")
+    fetch("data/live_matrix.json", { cache: "no-cache" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then((data) => { matrix = data; hydrateFromUrl(); render(); syncLighterLive(); })
       .catch((err) => {
         document.getElementById("data-provenance").textContent = "Failed to load live_matrix.json (" + err.message + ")";
       });
 
-    fetch("data/signal_history.json")
+    fetch("data/signal_history.json", { cache: "no-cache" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(renderLedger)
       .catch(() => { document.getElementById("ledger-body").textContent = "Forward ledger will appear after first scheduled run."; });
