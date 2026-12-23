@@ -2,7 +2,9 @@ name: Refresh Live ETF Matrix
 
 on:
   schedule:
-    # Weekdays at 22:30 UTC (after US market close & SSGA holdings publish)
+    # Weekdays 12:30 UTC (7:30 AM ET pre-market, after overnight SSGA official navhist/holdings publish)
+    - cron: "30 12 * * 1-5"
+    # Weekdays 22:30 UTC (5:30 PM ET post-close, captures daily closing prices & settles forward ledger)
     - cron: "30 22 * * 1-5"
   workflow_dispatch:
 

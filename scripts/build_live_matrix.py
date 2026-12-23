@@ -379,6 +379,7 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
             mid = int(o["market_id"])
             imf = int(o.get("min_initial_margin_fraction") or 1000)
             lp = float(o.get("mark_price") or o.get("last_trade_price") or 0.0)
+            ip = float(o.get("index_price") or lp)
             fr8h = funding_by_mid.get(mid, float(o.get("base_interest_rate") or 0.0032) / 100.0)
 
             if sym in ("SPY", "QQQ") and not cfg.get("force_reduce_only") and lp > 0:
@@ -386,6 +387,7 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
                     "id": mid,
                     "lev": round(10000 / imf) if imf > 0 else 20,
                     "mark": round(lp, 2),
+                    "idx": round(ip, 2),
                     "volM": round(float(o.get("daily_quote_token_volume") or 0.0) / 1e6, 2),
                     "oiM": round(float(o.get("open_interest_usd") or 0.0) / 1e6, 2),
                     "fr8h": round(fr8h, 7),
@@ -400,7 +402,7 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
             bir = float(o.get("base_interest_rate") or 0.01)
             if bir >= 0.008:
                 continue
-            if sp <= 0 or not (0.88 <= (lp / sp) <= 1.14):
+            if sp <= 0 or not (0.85 <= (lp / sp) <= 1.18):
                 continue
             if cfg.get("force_reduce_only"):
                 reduce_only.append(sym)
@@ -409,6 +411,7 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
                 "id": mid,
                 "lev": round(10000 / imf) if imf > 0 else 10,
                 "mark": round(lp, 2),
+                "idx": round(ip, 2),
                 "volM": round(float(o.get("daily_quote_token_volume") or 0.0) / 1e6, 2),
                 "oiM": round(float(o.get("open_interest_usd") or 0.0) / 1e6, 2),
                 "fr8h": round(fr8h, 7),

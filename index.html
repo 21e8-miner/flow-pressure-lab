@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Flow Pressure Alerts — Auto-Live Cross-ETF Trade Signals (BUY / SELL / SHORT)</title>
-  <meta name="description" content="Auto-updated cross-ETF rotation trade alerts (BUY / SELL / SHORT) driven by official daily State Street primary-market flows across 19 SPDR ETFs and 880+ US stocks.">
+  <meta name="description" content="Auto-updated cross-ETF rotation trade alerts (BUY / SELL / SHORT) driven by official daily State Street primary-market flows across 26 SPDR ETFs and 1,100+ US stocks.">
   <style>
     :root {
       color-scheme: dark;
@@ -366,6 +366,56 @@
     .pair-desc { font-size: 12px; color: var(--muted); }
     .pair-right { display: flex; align-items: center; gap: 12px; }
     .pair-spread { font-family: var(--font-mono); font-size: 18px; font-weight: 800; color: var(--buy); }
+
+    /* Compact Paper-Trade Tracker (hidden until user tracks a trade) */
+    .tracked-box {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 10px 13px;
+      margin-bottom: 10px;
+      display: grid;
+      gap: 7px;
+    }
+    .tracked-box[hidden] { display: none; }
+    .tracked-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .tracked-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .tracked-head-right { display: flex; align-items: center; gap: 6px; }
+    .tracked-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 12px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input);
+      font-size: 12px;
+    }
+    .tracked-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--dim);
+      margin-top: 2px;
+    }
+    .tracked-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+    }
+    .tracked-pnl { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .tracked-pnl.pos { color: var(--buy); }
+    .tracked-pnl.neg { color: var(--short); }
+    .tag.stop { background: var(--short-bg); color: var(--short); border: 1px solid var(--short-bd); }
 
     /* Filter Bar */
     .filter-bar {
@@ -763,9 +813,13 @@
         </div>
         <span id="pair-val" class="pair-spread">—</span>
         <a id="btn-hedge-trade" class="icon-btn auto-active" href="https://app.lighter.xyz/trade/SPY" target="_blank" rel="noopener" hidden>Short SPY ↗</a>
+        <button type="button" id="btn-track-pair" class="icon-btn">+ Track</button>
         <button type="button" id="btn-copy-pair" class="icon-btn">Copy Pair</button>
       </div>
     </section>
+
+    <!-- Personal Paper-Trade Tracker (only shown once at least 1 trade is tracked) -->
+    <section id="tracked-section" class="tracked-box" aria-label="Tracked paper trades" hidden></section>
 
     <!-- Minimal Filter Bar -->
     <div class="filter-bar">
@@ -803,8 +857,8 @@
       <div class="drawer-body">
         <div class="guide-grid">
           <div class="guide-card">
-            <strong>1. Live 19-ETF (Default)</strong>
-            Combines actual daily SSGA creations/redemptions across all 18 sector/style SPDRs vs SPY. Click any alert card to expand its volatility, ADV, and 0.7×–2.0× return band.
+            <strong>1. Live 26-ETF (Default)</strong>
+            Combines actual daily SSGA creations/redemptions across all 25 sector/industry/style SPDRs vs SPY. Click any alert card to expand its volatility, ADV, risk plan, and Lighter execution edge.
           </div>
           <div class="guide-card">
             <strong>2. Single Pair</strong>
@@ -844,7 +898,7 @@
       <summary>Formula, Daily Refresh &amp; Archived v0.1–v0.7 Reports</summary>
       <div class="drawer-body">
         <p style="margin:0 0 8px;">
-          <strong>Daily Automation:</strong> Weekdays at <code>22:30 UTC</code> (5:30 PM ET), GitHub Actions fetches official SSGA daily holdings &amp; shares-outstanding history for 19 SPDR ETFs plus Yahoo 20d split-adjusted ADV &amp; volatility and Lighter live markets/funding.
+          <strong>Daily Automation:</strong> Weekdays at <code>12:30 &amp; 22:30 UTC</code> (7:30 AM pre-market &amp; 5:30 PM ET), GitHub Actions fetches official SSGA daily holdings &amp; shares-outstanding history for 26 SPDR ETFs plus Yahoo 20d split-adjusted ADV, volatility &amp; OLS betas, TradingView upcoming earnings, and Lighter live markets/funding.
           <strong>Impact &amp; IR Ranking:</strong> <code>E[rᵢ] = sign(ΔDᵢ) · λ · σ_daily · √(|ΔDᵢ| / ADVᵢ)</code>; default <strong>Sharpe (IR)</strong> ranking sorts by risk-adjusted flow intensity <code>Net Edge / (σ_daily · √H)</code> rather than raw <code>E[r]</code> so high-vol lottery stocks do not hijack the top slots.
         </p>
         <p style="margin:0 0 8px;">
@@ -874,6 +928,7 @@
   <script>
     const STORAGE_KEY = "fpl_custom_alerts_v2";
     const PREFS_KEY = "fpl_prefs_v1";
+    const TRACKED_KEY = "fpl_tracked_trades_v1";
     const LIGHTER_API = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails";
     const LIGHTER_FUNDING_API = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates";
     const LIGHTER_BOOK_API = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?limit=5&market_id=";
@@ -885,6 +940,8 @@
     };
 
     let matrix = null;
+    let stockMap = new Map();
+    let ledgerData = null;
     let mode = "auto";       // auto | pair | twosided
     let horizon = "ewma5d";  // ewma5d | flow1d | flow5d | flow20d
     let fromFund = "SPY";
@@ -900,18 +957,23 @@
     let lighterMap = {};
     let lighterHedges = {};
     let lighterLiveSynced = false;
+    let lastLighterSync = null;
     let liquidOnly = true;
     let flowGate = true;
     let skipEarnings = true;
     let visibleLimit = 12;
     let expandedIds = new Set();
     let customItems = [];
+    let trackedTrades = [];
     let currentComputed = [];
     let currentPairText = "";
+    let currentBannerTrade = null;
 
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
       if (Array.isArray(saved)) customItems = saved;
+      const savedTracked = JSON.parse(localStorage.getItem(TRACKED_KEY) || "[]");
+      if (Array.isArray(savedTracked)) trackedTrades = savedTracked;
       const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
       if (typeof prefs.lighterOnly === "boolean") lighterOnly = prefs.lighterOnly;
     } catch {}
@@ -947,7 +1009,27 @@
       try { localStorage.setItem(PREFS_KEY, JSON.stringify({ lighterOnly })); } catch {}
     }
 
-    function syncLighterLive() {
+    function saveTracked() {
+      try { localStorage.setItem(TRACKED_KEY, JSON.stringify(trackedTrades.slice(0, 20))); } catch {}
+    }
+
+    function livePriceFor(sym) {
+      if (lighterMap[sym]?.mark > 0) return lighterMap[sym].mark;
+      if (lighterHedges[sym]?.mark > 0) return lighterHedges[sym].mark;
+      const s = stockMap.get(sym);
+      return (s && s.p > 0) ? s.p : null;
+    }
+
+    function addTrackedTrade(trade) {
+      if (!trade || !trade.legs?.length) return;
+      trackedTrades.unshift(trade);
+      if (trackedTrades.length > 20) trackedTrades = trackedTrades.slice(0, 20);
+      saveTracked();
+      renderTracked();
+      showToast(`Tracking ${trade.label}`);
+    }
+
+    function syncLighterLive(manual = false) {
       if (!matrix?.stocks) return;
       const stockPrices = new Map(matrix.stocks.map((s) => [s.t, Number(s.p || 0)]));
       Promise.all([
@@ -969,12 +1051,14 @@
             const mid = Number(o.market_id);
             const imf = Number(o.min_initial_margin_fraction || 1000);
             const lp = Number(o.mark_price || o.last_trade_price || 0);
+            const ip = Number(o.index_price || lp);
             const fr8h = fundingByMid.has(mid) ? fundingByMid.get(mid) : (Number(o.base_interest_rate || 0.0032) / 100);
             if ((sym === "SPY" || sym === "QQQ") && lp > 0) {
               const prevH = nextHedges[sym] || {};
               nextHedges[sym] = {
                 ...prevH, id: mid, lev: imf > 0 ? Math.round(10000 / imf) : 20,
                 mark: Math.round(lp * 100) / 100,
+                idx: Math.round(ip * 100) / 100,
                 volM: Math.round((Number(o.daily_quote_token_volume || 0) / 1e6) * 100) / 100,
                 oiM: Math.round((Number(o.open_interest_usd || 0) / 1e6) * 100) / 100,
                 fr8h, frApr: Math.round(fr8h * 3 * 365 * 10000) / 100
@@ -986,13 +1070,14 @@
             const bir = Number(o.base_interest_rate ?? 0.01);
             if (bir >= 0.008) continue;
             const ratio = lp / sp;
-            if (ratio < 0.88 || ratio > 1.14) continue;
+            if (ratio < 0.85 || ratio > 1.18) continue;
             const prev = lighterMap[sym] || {};
             next[sym] = {
               ...prev,
               id: mid,
               lev: imf > 0 ? Math.round(10000 / imf) : 10,
               mark: Math.round(lp * 100) / 100,
+              idx: Math.round(ip * 100) / 100,
               volM: Math.round((Number(o.daily_quote_token_volume || 0) / 1e6) * 100) / 100,
               oiM: Math.round((Number(o.open_interest_usd || 0) / 1e6) * 100) / 100,
               fr8h: fundingByMid.has(mid) ? fundingByMid.get(mid) : (prev.fr8h ?? fr8h),
@@ -1003,10 +1088,12 @@
             lighterMap = next;
             lighterHedges = nextHedges;
             lighterLiveSynced = true;
+            lastLighterSync = new Date();
             render();
+            if (manual) showToast("Refreshed live Lighter marks");
           }
         })
-        .catch(() => { /* silently keep baked-in matrix.lighter snapshot */ });
+        .catch(() => { if (manual) showToast("Lighter API unreachable — using cached marks"); });
     }
 
     function refreshLighterBook(sym) {
@@ -1041,11 +1128,15 @@
       const netEdgePct = Math.abs(a.expRetPct) + fundCarryPct - sprCostPct;
       const minDepthK = (l.bidK != null && l.askK != null) ? Math.min(l.bidK, l.askK) : null;
       const isThin = (minDepthK != null && minDepthK < 2.5) || (l.sprBps != null && l.sprBps > 12);
-      const basisPct = (a.price && a.price > 0) ? ((l.mark / a.price) - 1) * 100 : 0;
-      // Rich if buying at >= +0.45% premium or shorting at <= -0.45% discount; favorable if opposite
+      const hasIdx = Boolean(l.idx && l.idx > 0);
+      const basisPct = hasIdx
+        ? ((l.mark / l.idx) - 1) * 100
+        : ((a.price && a.price > 0) ? ((l.mark / a.price) - 1) * 100 : 0);
+      const intradayPct = (hasIdx && a.price && a.price > 0) ? ((l.idx / a.price) - 1) * 100 : null;
+      // Rich if buying at >= +0.45% premium or shorting at <= -0.45% discount vs live index; favorable if opposite
       const badBasis = isShort ? (basisPct <= -0.45) : (basisPct >= 0.45);
       const goodBasis = isShort ? (basisPct >= 0.45) : (basisPct <= -0.45);
-      return { fundCarryPct, sprCostPct, netEdgePct, minDepthK, isThin, basisPct, badBasis, goodBasis, frApr: l.frApr ?? (fr8h * 3 * 365 * 100) };
+      return { fundCarryPct, sprCostPct, netEdgePct, minDepthK, isThin, basisPct, hasIdx, intradayPct, badBasis, goodBasis, frApr: l.frApr ?? (fr8h * 3 * 365 * 100) };
     }
 
     function daysUntilEarn(earnStr) {
@@ -1181,6 +1272,7 @@
       selTo.value = toFund;
       if (matrix.lighter && Object.keys(lighterMap).length === 0) lighterMap = { ...matrix.lighter };
       if (matrix.lighter_hedges && Object.keys(lighterHedges).length === 0) lighterHedges = { ...matrix.lighter_hedges };
+      stockMap = new Map(matrix.stocks.map((s) => [s.t, s]));
 
       document.getElementById("data-provenance").textContent =
         `SSGA ${matrix.flows_asof || matrix.holdings_asof} · ${matrix.stocks.length} stocks · ${matrix.etfs.length} ETFs`;
@@ -1423,9 +1515,12 @@
       const hedgeSeg = document.getElementById("hedge-seg");
       const hedgeBtn = document.getElementById("btn-hedge-trade");
       const copyPairBtn = document.getElementById("btn-copy-pair");
+      const trackPairBtn = document.getElementById("btn-track-pair");
       hedgeSeg.hidden = !(lighterOnly && mode !== "twosided");
       hedgeBtn.hidden = true;
       copyPairBtn.textContent = "Copy Pair";
+      trackPairBtn.textContent = "+ Track Pair";
+      currentBannerTrade = null;
 
       const useIndexHedge = lighterOnly && mode !== "twosided" && (lighterHedge === "spy" || lighterHedge === "qqq");
       if (useIndexHedge) {
@@ -1438,8 +1533,10 @@
         if (legs.length > 0) {
           const invSum = legs.reduce((acc, x) => acc + (x.vol > 0 ? 1 / x.vol : 1), 0);
           const legDesc = [];
+          const trackedLegs = [];
           let wAvgNet = 0;
           let basketBeta = 0;
+          let basketVol = 0;
           const ticketLegs = [];
           for (const x of legs) {
             const w = (x.vol > 0 ? 1 / x.vol : 1) / invSum;
@@ -1449,8 +1546,10 @@
             const net = x.lExec ? x.lExec.netEdgePct : x.expRetPct;
             wAvgNet += w * net;
             basketBeta += w * (x[betaKey] ?? 1.0);
+            basketVol += w * (x.vol || 0.02);
             legDesc.push(`${x.ticker} ${Math.round(w * 100)}% (${sh} sh)`);
             ticketLegs.push(`LONG ${x.ticker} $${Math.round(usd)} (${sh} sh @ ~$${px.toFixed(2)}, ${Math.round(w * 100)}%, β=${(x[betaKey] ?? 1.0).toFixed(2)})`);
+            trackedLegs.push({ ticker: x.ticker, side: 1, usd: Math.round(usd), entryPx: px });
           }
           // True beta-neutral hedge notional = tradeSize * basketBeta
           const hedgeUsd = tradeSize * basketBeta;
@@ -1460,6 +1559,7 @@
           const hNetAlpha = wAvgNet + hFund - hSpr;
           const hSh = (hedgeUsd / hInfo.mark).toFixed(1);
           const estPnl = tradeSize * (hNetAlpha / 100);
+          trackedLegs.push({ ticker: hSym, side: -1, usd: Math.round(hedgeUsd), entryPx: hInfo.mark });
           document.getElementById("pair-kicker").textContent = `β-Neutral ${hSym} Basket · ${hm.short}`;
           document.getElementById("pair-title").textContent = `LONG ${legs.map((x) => x.ticker).join(" + ")} / SHORT ${hSym}`;
           document.getElementById("pair-desc").textContent =
@@ -1469,20 +1569,43 @@
           hedgeBtn.textContent = `Short ${hSym} ↗`;
           hedgeBtn.hidden = false;
           copyPairBtn.textContent = "Copy Basket";
+          trackPairBtn.textContent = "+ Track Basket";
           currentPairText = `[LIGHTER β-NEUTRAL ${hSym} BASKET | ${hm.short}] ${ticketLegs.join(" + ")} | HEDGE: SHORT ${hSym} $${Math.round(hedgeUsd)} (${hSh} sh @ ~$${hInfo.mark.toFixed(2)}, β=${basketBeta.toFixed(2)}, ${hInfo.lev}x) | Net Alpha Est: ${fmtRet(hNetAlpha)} (${fmtUsd(estPnl)})`;
+          currentBannerTrade = {
+            id: "tr_" + Date.now(),
+            ts: new Date().toISOString(),
+            label: `LONG ${legs.map((x) => x.ticker).join("+")} / SHORT ${hSym}`,
+            kind: "basket",
+            horizonDays: hm.days,
+            notional: tradeSize,
+            expRetPct: Math.round(hNetAlpha * 100) / 100,
+            stopPct: Math.round(1.5 * basketVol * Math.sqrt(hm.days) * 100 * 10) / 10,
+            legs: trackedLegs
+          };
           banner.style.display = "flex";
         } else {
           banner.style.display = "none";
         }
       } else if (mode === "twosided" && best) {
-        const sh = best.price ? Math.max(1, Math.round(tradeSize / best.price)) : null;
+        const px = (lighterOnly && best.lighter?.mark) ? best.lighter.mark : best.price;
+        const sh = px ? Math.max(1, Math.round(tradeSize / px)) : null;
         const pnl = tradeSize * (best.expRetPct / 100);
         document.getElementById("pair-kicker").textContent = `Top Two-Sided · ${hm.short}`;
         document.getElementById("pair-title").textContent = `BUY ${best.ticker} (${best.name})`;
         document.getElementById("pair-desc").textContent =
           `${best.detail}${sh ? ` · $${(tradeSize / 1000).toFixed(0)}k → ${sh} sh (${fmtUsd(pnl)} est.)` : ""}`;
         document.getElementById("pair-val").textContent = fmtRet(best.expRetPct);
+        trackPairBtn.textContent = "+ Track";
         currentPairText = `[TWO-SIDED BUY | ${hm.short}] ${best.ticker} | E[r]: ${fmtRet(best.expRetPct)} | ${best.detail}`;
+        if (px) {
+          currentBannerTrade = {
+            id: "tr_" + Date.now(), ts: new Date().toISOString(),
+            label: `BUY ${best.ticker}`, kind: "single", horizonDays: hm.days,
+            notional: tradeSize, expRetPct: Math.round(best.expRetPct * 100) / 100,
+            stopPct: Math.round(1.5 * (best.vol || 0.02) * Math.sqrt(hm.days) * 100 * 10) / 10,
+            legs: [{ ticker: best.ticker, side: 1, usd: tradeSize, entryPx: px }]
+          };
+        }
         banner.style.display = "flex";
       } else if (best && worst && best.ticker !== worst.ticker && worst.expRetPct < 0) {
         const spread = best.expRetPct - worst.expRetPct;
@@ -1492,8 +1615,10 @@
         const wS = 1 - wL;
         const usdL = tradeSize * wL;
         const usdS = tradeSize * wS;
-        const shL = best.price ? Math.max(1, Math.round(usdL / best.price)) : null;
-        const shS = worst.price ? Math.max(1, Math.round(usdS / worst.price)) : null;
+        const pxL = (lighterOnly && best.lighter?.mark) ? best.lighter.mark : best.price;
+        const pxS = (lighterOnly && worst.lighter?.mark) ? worst.lighter.mark : worst.price;
+        const shL = pxL ? Math.max(1, Math.round(usdL / pxL)) : null;
+        const shS = pxS ? Math.max(1, Math.round(usdS / pxS)) : null;
         const volNeutralPnl = usdL * (best.expRetPct / 100) + usdS * (-worst.expRetPct / 100);
         const thinWarn = [];
         if (lighterOnly) {
@@ -1509,10 +1634,25 @@
         document.getElementById("pair-desc").textContent = sizingStr;
         document.getElementById("pair-val").textContent = fmtRet(spread);
         currentPairText = `[PAIR | ${hm.short}] LONG ${best.ticker} (${fmtRet(best.expRetPct)}, ${Math.round(wL * 100)}%) / SHORT ${worst.ticker} (${fmtRet(worst.expRetPct)}, ${Math.round(wS * 100)}%) | Spread: ${fmtRet(spread)} | ${sizingStr}`;
+        if (pxL && pxS) {
+          const pairVol = wL * (best.vol || 0.02) + wS * (worst.vol || 0.02);
+          currentBannerTrade = {
+            id: "tr_" + Date.now(), ts: new Date().toISOString(),
+            label: `LONG ${best.ticker} / SHORT ${worst.ticker}`, kind: "pair", horizonDays: hm.days,
+            notional: tradeSize, expRetPct: Math.round((volNeutralPnl / tradeSize) * 10000) / 100,
+            stopPct: Math.round(1.5 * pairVol * Math.sqrt(hm.days) * 100 * 10) / 10,
+            legs: [
+              { ticker: best.ticker, side: 1, usd: Math.round(usdL), entryPx: pxL },
+              { ticker: worst.ticker, side: -1, usd: Math.round(usdS), entryPx: pxS }
+            ]
+          };
+        }
         banner.style.display = "flex";
       } else {
         banner.style.display = "none";
       }
+      renderTracked();
+      if (ledgerData) renderLedger(ledgerData);
 
       let visible = filter === "ALL" ? pool : pool.filter((x) => x.signal === filter);
       if (q) {
@@ -1567,7 +1707,7 @@
           ? `<span class="tag chased" title="Thin Lighter top-5 L2 book: Bid $${a.lighter.bidK}k / Ask $${a.lighter.askK}k · Spread ${a.lighter.sprBps} bps">Thin Book</span>`
           : "";
         const basisBadge = (lighterOnly && lExec && (lExec.badBasis || lExec.goodBasis))
-          ? `<span class="tag ${lExec.goodBasis ? "fresh" : "chased"}" title="Lighter perp mark ($${a.lighter.mark.toFixed(2)}) vs cash close ($${a.price?.toFixed(2)}): ${lExec.basisPct >= 0 ? "+" : ""}${lExec.basisPct.toFixed(2)}%">${lExec.goodBasis ? "Discount" : "Rich"} ${lExec.basisPct >= 0 ? "+" : "−"}${Math.abs(lExec.basisPct).toFixed(1)}%</span>`
+          ? `<span class="tag ${lExec.goodBasis ? "fresh" : "chased"}" title="Lighter perp mark ($${a.lighter.mark.toFixed(2)}) vs ${lExec.hasIdx ? `live index ($${a.lighter.idx.toFixed(2)})` : `cash close ($${a.price?.toFixed(2)})`}: ${lExec.basisPct >= 0 ? "+" : ""}${lExec.basisPct.toFixed(2)}%">${lExec.goodBasis ? "Discount" : "Rich"} ${lExec.basisPct >= 0 ? "+" : "−"}${Math.abs(lExec.basisPct).toFixed(1)}%</span>`
           : "";
         const earnBadge = a.earnSoon
           ? `<span class="tag chased" title="Upcoming earnings on ${a.earn} (${a.earnDays}d away) — elevated gap risk">Earn ${fmtShortDate(a.earn)}</span>`
@@ -1576,14 +1716,18 @@
 
         const meta = document.createElement("div");
         meta.className = "meta-line";
-        const pxPart = a.price
-          ? `<span>$${a.price.toFixed(2)} → <span class="tgt">$${(a.price * (1 + a.expRetPct / 100)).toFixed(2)}</span></span>`
+        const refPxMain = (lighterOnly && a.lighter?.mark) ? a.lighter.mark : a.price;
+        const pxPart = refPxMain
+          ? `<span>$${refPxMain.toFixed(2)} → <span class="tgt">$${(refPxMain * (1 + a.expRetPct / 100)).toFixed(2)}</span></span>`
+          : "";
+        const todayPart = (lighterOnly && lExec?.intradayPct != null && Math.abs(lExec.intradayPct) >= 0.15)
+          ? `<span>Today <span class="${lExec.intradayPct >= 0 ? "up" : "dn"}">${lExec.intradayPct >= 0 ? "+" : ""}${lExec.intradayPct.toFixed(1)}%</span></span>`
           : "";
         const r5Pct = (a.r5 || 0) * 100;
         const r5Part = a.price
           ? `<span>5d <span class="${r5Pct >= 0 ? "up" : "dn"}">${r5Pct >= 0 ? "+" : ""}${r5Pct.toFixed(1)}%</span></span>`
           : "";
-        meta.innerHTML = `${pxPart}<span>${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${hm.days}d ADV)</span>${r5Part}`;
+        meta.innerHTML = `${pxPart}<span>${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${hm.days}d ADV)</span>${todayPart}${r5Part}`;
         info.append(top, meta);
 
         const ret = document.createElement("div");
@@ -1630,7 +1774,8 @@
           ? `<span>Risk Plan: <strong>Stop ${a.expRetPct >= 0 ? "−" : "+"}${(stopPct * 100).toFixed(1)}% ($${stopPx.toFixed(2)})</strong> · Time Stop ${hm.days}d</span>`
           : "";
         const lighterInfo = (a.lighter && lExec)
-          ? `<span>Lighter: <strong>$${a.lighter.mark.toFixed(2)}</strong> (${lExec.basisPct >= 0 ? "+" : ""}${lExec.basisPct.toFixed(2)}% vs spot) · ${a.lighter.lev}×` +
+          ? `<span>Lighter: <strong>$${a.lighter.mark.toFixed(2)}</strong> (${lExec.basisPct >= 0 ? "+" : ""}${lExec.basisPct.toFixed(2)}% vs ${lExec.hasIdx ? "index" : "close"})` +
+            `${(lExec.hasIdx && Math.abs(lExec.intradayPct || 0) >= 0.15) ? ` · Idx $${a.lighter.idx.toFixed(2)}` : ""} · ${a.lighter.lev}×` +
             `${a.lighter.sprBps != null ? ` · Spr ${a.lighter.sprBps} bps` : ""}` +
             `${a.lighter.bidK != null ? ` · L2 $${a.lighter.bidK}k/$${a.lighter.askK}k` : ""}` +
             ` · Fund ${fmtRet(lExec.fundCarryPct)} (${lExec.frApr.toFixed(1)}% APR)` +
@@ -1674,6 +1819,28 @@
             navigator.clipboard?.writeText(ticket).then(() => showToast(`Copied Lighter ${side} ${a.ticker} ticket`));
           });
           detBtns.append(ticketBtn);
+        }
+        if (refPx && a.signal !== "SELL") {
+          const trBtn = document.createElement("button");
+          trBtn.type = "button";
+          trBtn.className = "icon-btn";
+          trBtn.textContent = "+ Track";
+          trBtn.addEventListener("click", () => {
+            const side = a.expRetPct >= 0 ? 1 : -1;
+            const sideLbl = side > 0 ? "LONG" : "SHORT";
+            addTrackedTrade({
+              id: "tr_" + Date.now(),
+              ts: new Date().toISOString(),
+              label: `${sideLbl} ${a.ticker}`,
+              kind: "single",
+              horizonDays: hm.days,
+              notional: tradeSize,
+              expRetPct: Math.round(Math.abs(a.expRetPct) * 100) / 100,
+              stopPct: Math.round(stopPct * 1000) / 10,
+              legs: [{ ticker: a.ticker, side, usd: tradeSize, entryPx: refPx }]
+            });
+          });
+          detBtns.append(trBtn);
         }
         if (!a.custom && a.driver && mode !== "pair") {
           const drill = document.createElement("button");
@@ -1780,7 +1947,7 @@
       savePrefs();
       visibleLimit = 12;
       render();
-      showToast(lighterOnly ? `Filtered to ${Object.keys(lighterMap).length} Lighter symbols` : "Showing all 884 stocks");
+      showToast(lighterOnly ? `Filtered to ${Object.keys(lighterMap).length} Lighter symbols` : `Showing all ${matrix?.stocks?.length || 1100} stocks`);
     });
 
     document.querySelectorAll("[data-filter]").forEach((btn) => {
@@ -1818,6 +1985,10 @@
 
     document.getElementById("btn-copy-pair").addEventListener("click", () => {
       if (currentPairText) navigator.clipboard?.writeText(currentPairText).then(() => showToast("Copied top pair"));
+    });
+
+    document.getElementById("btn-track-pair").addEventListener("click", () => {
+      if (currentBannerTrade) addTrackedTrade({ ...currentBannerTrade, id: "tr_" + Date.now(), ts: new Date().toISOString() });
     });
 
     document.getElementById("btn-share").addEventListener("click", () => {
@@ -1920,7 +2091,105 @@
       else if (k === "x") { filter = "SHORT"; render(); }
     });
 
+    function renderTracked() {
+      const sec = document.getElementById("tracked-section");
+      if (!trackedTrades.length) {
+        sec.hidden = true;
+        return;
+      }
+      sec.hidden = false;
+      sec.replaceChildren();
+
+      let totalUsd = 0;
+      let totalNotional = 0;
+      const rows = [];
+      for (const tr of trackedTrades) {
+        let pnlUsd = 0;
+        const legParts = [];
+        for (const leg of (tr.legs || [])) {
+          const cur = livePriceFor(leg.ticker) ?? leg.entryPx;
+          const ret = leg.entryPx > 0 ? leg.side * ((cur / leg.entryPx) - 1) : 0;
+          pnlUsd += leg.usd * ret;
+          legParts.push(`${leg.side > 0 ? "+" : "−"}${leg.ticker} $${leg.entryPx.toFixed(2)}→$${cur.toFixed(2)}`);
+        }
+        const notional = tr.notional || 10000;
+        const pnlPct = (pnlUsd / notional) * 100;
+        totalUsd += pnlUsd;
+        totalNotional += notional;
+
+        const ageDays = (Date.now() - Date.parse(tr.ts)) / 86400000;
+        let statusTag = `<span class="tag">OPEN</span>`;
+        if (tr.stopPct > 0 && pnlPct <= -tr.stopPct) statusTag = `<span class="tag stop">STOP HIT</span>`;
+        else if (tr.expRetPct > 0 && pnlPct >= tr.expRetPct) statusTag = `<span class="tag fresh">TARGET HIT</span>`;
+        else if (ageDays >= (tr.horizonDays || 5) * 1.4) statusTag = `<span class="tag chased">TIME STOP</span>`;
+
+        const row = document.createElement("div");
+        row.className = "tracked-row";
+        const dt = new Date(tr.ts);
+        const dtStr = `${dt.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${dt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+        const left = document.createElement("div");
+        left.innerHTML =
+          `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">` +
+          `<strong style="font-family:var(--font-mono);">${tr.label}</strong>${statusTag}` +
+          `<span style="font-size:11px;color:var(--dim);">${dtStr} · $${(notional / 1000).toFixed(0)}k · Stop −${tr.stopPct || "?"}%</span>` +
+          `</div>` +
+          `<div class="tracked-meta">${legParts.join(" · ")}</div>`;
+
+        const right = document.createElement("div");
+        right.className = "tracked-right";
+        const pnlEl = document.createElement("span");
+        pnlEl.className = `tracked-pnl ${pnlUsd >= 0 ? "pos" : "neg"}`;
+        pnlEl.textContent = `${fmtUsd(pnlUsd)} (${fmtRet(pnlPct)})`;
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "icon-btn";
+        closeBtn.title = "Close & remove tracked trade";
+        closeBtn.textContent = "×";
+        closeBtn.addEventListener("click", () => {
+          trackedTrades = trackedTrades.filter((x) => x.id !== tr.id);
+          saveTracked();
+          renderTracked();
+        });
+        right.append(pnlEl, closeBtn);
+        row.append(left, right);
+        rows.push(row);
+      }
+
+      const totPct = totalNotional > 0 ? (totalUsd / totalNotional) * 100 : 0;
+      const syncTxt = lastLighterSync
+        ? `Live marks ${lastLighterSync.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+        : "Using matrix marks";
+      const head = document.createElement("div");
+      head.className = "tracked-head";
+      head.innerHTML =
+        `<div class="tracked-head-left">` +
+        `<span class="pair-kicker">Paper Tracker (${trackedTrades.length})</span>` +
+        `<strong class="tracked-pnl ${totalUsd >= 0 ? "pos" : "neg"}">Total ${fmtUsd(totalUsd)} (${fmtRet(totPct)})</strong>` +
+        `<span style="color:var(--dim);font-family:var(--font-mono);font-size:11px;">${syncTxt}</span>` +
+        `</div>`;
+      const hRight = document.createElement("div");
+      hRight.className = "tracked-head-right";
+      const refBtn = document.createElement("button");
+      refBtn.type = "button";
+      refBtn.className = "icon-btn";
+      refBtn.textContent = "Refresh Marks ↻";
+      refBtn.addEventListener("click", () => syncLighterLive(true));
+      const clrBtn = document.createElement("button");
+      clrBtn.type = "button";
+      clrBtn.className = "icon-btn";
+      clrBtn.textContent = "Clear";
+      clrBtn.addEventListener("click", () => {
+        trackedTrades = [];
+        saveTracked();
+        renderTracked();
+      });
+      hRight.append(refBtn, clrBtn);
+      head.append(hRight);
+      sec.append(head, ...rows);
+    }
+
     function renderLedger(data) {
+      ledgerData = data;
       const box = document.getElementById("ledger-body");
       const entries = data?.entries || [];
       if (!entries.length) {
@@ -1932,9 +2201,40 @@
         const row = document.createElement("div");
         row.className = "ledger-row";
         const pair = e.top_pair ? `${e.top_pair.long} / ${e.top_pair.short} (${fmtRet(e.top_pair.expected_spread_pct)})` : "—";
-        const status = e.settled_asof
-          ? `<span style="color:${e.ls_spread_pct >= 0 ? "var(--buy)" : "var(--short)"}">Settled ${e.settled_asof}: L/S ${fmtRet(e.ls_spread_pct)} · Hit ${e.hit_rate_pct}%</span>`
-          : `<span style="color:var(--brand)">Open · settles after 5 trading days</span>`;
+        let status;
+        if (e.settled_asof) {
+          status = `<span style="color:${e.ls_spread_pct >= 0 ? "var(--buy)" : "var(--short)"}">Settled ${e.settled_asof}: L/S ${fmtRet(e.ls_spread_pct)} · Hit ${e.hit_rate_pct}%</span>`;
+        } else {
+          const buyRets = (e.buys || []).map((b) => {
+            const p = livePriceFor(b.t);
+            return (p && b.entry > 0) ? ((p / b.entry) - 1) * 100 : null;
+          }).filter((x) => x != null);
+          const shortRets = (e.shorts || []).map((s) => {
+            const p = livePriceFor(s.t);
+            return (p && s.entry > 0) ? (1 - (p / s.entry)) * 100 : null;
+          }).filter((x) => x != null);
+          const allRets = [...buyRets, ...shortRets];
+          if (allRets.length > 0 && matrix) {
+            const avgBuy = buyRets.length ? buyRets.reduce((a, b) => a + b, 0) / buyRets.length : 0;
+            const avgShort = shortRets.length ? shortRets.reduce((a, b) => a + b, 0) / shortRets.length : 0;
+            const lsMtm = avgBuy + avgShort;
+            const hitPct = Math.round((allRets.filter((r) => r > 0).length / allRets.length) * 100);
+            let pairMtmTxt = "";
+            if (e.top_pair) {
+              const bRec = (e.buys || []).find((x) => x.t === e.top_pair.long);
+              const sRec = (e.shorts || []).find((x) => x.t === e.top_pair.short);
+              const pL = bRec ? livePriceFor(bRec.t) : null;
+              const pS = sRec ? livePriceFor(sRec.t) : null;
+              if (pL && pS && bRec.entry > 0 && sRec.entry > 0) {
+                const pairRet = (e.top_pair.long_wt || 0.5) * (((pL / bRec.entry) - 1) * 100) + (e.top_pair.short_wt || 0.5) * ((1 - (pS / sRec.entry)) * 100);
+                pairMtmTxt = ` · Pair ${fmtRet(pairRet)}`;
+              }
+            }
+            status = `<span style="color:${lsMtm >= 0 ? "var(--buy)" : "var(--short)"}">Live MTM: L/S ${fmtRet(lsMtm)}${pairMtmTxt} · Hit ${hitPct}%</span>`;
+          } else {
+            status = `<span style="color:var(--brand)">Open · settles after 5 trading days</span>`;
+          }
+        }
         row.innerHTML = `<span><strong>${e.asof}</strong> · ${e.buy_count} BUY / ${e.short_count} SHORT · Top Pair: ${pair}</span>${status}`;
         box.append(row);
       }
