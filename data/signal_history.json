@@ -2,6 +2,63 @@
   "methodology": "Forward-only Next-5D EWMA ledger (ADV >= $250M, >=0.20% 5d ADV gate, lambda=1.2x). Settled after >=5 trading days.",
   "entries": [
     {
+      "asof": "2026-12-24",
+      "flows_asof": "2026-12-23",
+      "gross_ewma5d_m": 4054.3,
+      "buy_count": 11,
+      "short_count": 0,
+      "top_pair": null,
+      "buys": [
+        {
+          "t": "TWST",
+          "entry": 122.13,
+          "er": 1.09,
+          "flowM": 6.6,
+          "part": 0.51,
+          "vol": 0.05709,
+          "driver": "XBI"
+        },
+        {
+          "t": "UTHR",
+          "entry": 562.72,
+          "er": 0.5,
+          "flowM": 5.9,
+          "part": 0.47,
+          "vol": 0.02733,
+          "driver": "XBI"
+        },
+        {
+          "t": "NBIX",
+          "entry": 164.42,
+          "er": 0.37,
+          "flowM": 5.7,
+          "part": 0.42,
+          "vol": 0.02108,
+          "driver": "XBI"
+        },
+        {
+          "t": "PRAX",
+          "entry": 336.0,
+          "er": 0.89,
+          "flowM": 5.3,
+          "part": 0.37,
+          "vol": 0.0541,
+          "driver": "XBI"
+        },
+        {
+          "t": "BIIB",
+          "entry": 304.43,
+          "er": 0.61,
+          "flowM": 7.3,
+          "part": 0.31,
+          "vol": 0.04073,
+          "driver": "XBI"
+        }
+      ],
+      "shorts": [],
+      "settled_asof": null
+    },
+    {
       "asof": "2026-12-23",
       "flows_asof": "2026-12-22",
       "gross_ewma5d_m": 4358.9,
@@ -329,5 +386,5 @@
       "settled_asof": null
     }
   ],
-  "updated_at_utc": "2026-12-23T17:30:54Z"
+  "updated_at_utc": "2026-12-24T19:09:28Z"
 }
