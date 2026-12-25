@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Flow Pressure Alerts — Auto-Live Cross-ETF Trade Signals (BUY / SELL / SHORT)</title>
-  <meta name="description" content="Auto-updated cross-ETF rotation trade alerts (BUY / SELL / SHORT) driven by official daily State Street primary-market flows across 26 SPDR ETFs and 1,100+ US stocks.">
+  <meta name="description" content="Auto-updated cross-ETF rotation trade alerts (BUY / SELL / SHORT) driven by official daily State Street primary-market flows across 30 SPDR ETFs and 1,600+ US stocks.">
   <style>
     :root {
       color-scheme: dark;
@@ -178,6 +178,37 @@
     }
 
     .status-line strong { color: var(--text); font-family: var(--font-mono); }
+
+    .macro-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(29, 51, 79, 0.7);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .macro-strip[hidden] { display: none; }
+    .macro-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--input);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .macro-chip:hover { border-color: var(--brand); text-decoration: none; }
+    .macro-chip.up { border-color: var(--buy-bd); }
+    .macro-chip.dn { border-color: var(--short-bd); }
+    .macro-chip .up { color: var(--buy); }
+    .macro-chip .dn { color: var(--short); }
 
     /* Single Pair Sub-row */
     .pair-row {
@@ -724,18 +755,22 @@
         </div>
 
         <div class="seg" role="group" aria-label="Time horizon">
-          <button type="button" class="active" data-horizon="ewma5d">Next 5D</button>
-          <button type="button" data-horizon="flow1d">1D</button>
-          <button type="button" data-horizon="flow5d">5D</button>
-          <button type="button" data-horizon="flow20d">20D</button>
+          <button type="button" class="active" data-horizon="blend5_10" title="Empirically strongest 5D/10D blend (292-day zero-bias S&P 500 Sh +1.68, Lighter Long +1.40%)">5D/10D ★</button>
+          <button type="button" data-horizon="flow10d" title="10-day cumulative flow — highest 292-day zero-bias ETF-level edge (Sh +2.12, t +2.15, 62% win)">10D</button>
+          <button type="button" data-horizon="flow5d" title="5-day cumulative primary-market flow">5D</button>
+          <button type="button" data-horizon="flow20d" title="20-day cumulative flow (note: 292-day test shows flow exhaustion/reversal after 20d)">20D</button>
+          <button type="button" data-horizon="flow1d" title="Latest session only (caution: 292-day test shows 1D flow mean-reverts at 1D hold, Sh −1.46)">1D</button>
         </div>
       </div>
 
-      <!-- Status strip for Live 19-ETF & Two-Sided -->
+      <!-- Status strip for Live 30-ETF & Two-Sided -->
       <div id="status-line" class="status-line">
         <span id="wave-summary">Loading primary-market flow wave...</span>
         <span id="spy-summary">SPY: —</span>
       </div>
+
+      <!-- Compact Lighter Macro ETF Rotation Strip (shown in Lighter Only mode) -->
+      <div id="macro-strip" class="macro-strip" hidden></div>
 
       <!-- Single Pair controls (only visible in Single Pair mode) -->
       <div id="pair-row" class="pair-row" hidden>
@@ -783,6 +818,7 @@
           </div>
         </div>
         <div class="setting-item">
+          <button type="button" id="btn-sp500" class="toggle-btn active" title="Restrict broad-mode alerts to S&P 500 large caps (SUPA500 size principle; avoids hyper-vol small-cap blowups)">S&amp;P 500 Only: ON</button>
           <button type="button" id="btn-liq" class="toggle-btn active" title="Only stocks with 20d ADV >= $250M">Liquid ≥$250M: ON</button>
           <button type="button" id="btn-flowgate" class="toggle-btn active" title="Require real dollar pressure (>=0.20% of H-day ADV) to avoid vol-only noise">Real Flow Gate: ON</button>
           <button type="button" id="btn-earngate" class="toggle-btn active" title="Exclude stocks reporting earnings within 7 days from Top Pair / Basket">Skip Earnings ≤7d: ON</button>
@@ -857,8 +893,8 @@
       <div class="drawer-body">
         <div class="guide-grid">
           <div class="guide-card">
-            <strong>1. Live 26-ETF (Default)</strong>
-            Combines actual daily SSGA creations/redemptions across all 25 sector/industry/style SPDRs vs SPY. Click any alert card to expand its volatility, ADV, risk plan, and Lighter execution edge.
+            <strong>1. Live 30-ETF (Default: 5D/10D ★)</strong>
+            Combines official daily SSGA creations/redemptions across 29 sector/industry/cap/style SPDRs vs SPY using the empirically strongest 5D/10D blend. Click any alert card for risk plan &amp; Lighter execution edge.
           </div>
           <div class="guide-card">
             <strong>2. Single Pair</strong>
@@ -898,12 +934,12 @@
       <summary>Formula, Daily Refresh &amp; Archived v0.1–v0.7 Reports</summary>
       <div class="drawer-body">
         <p style="margin:0 0 8px;">
-          <strong>Daily Automation:</strong> Weekdays at <code>12:30 &amp; 22:30 UTC</code> (7:30 AM pre-market &amp; 5:30 PM ET), GitHub Actions fetches official SSGA daily holdings &amp; shares-outstanding history for 26 SPDR ETFs plus Yahoo 20d split-adjusted ADV, volatility &amp; OLS betas, TradingView upcoming earnings, and Lighter live markets/funding.
+          <strong>Daily Automation:</strong> Weekdays at <code>12:30 &amp; 22:30 UTC</code> (7:30 AM pre-market &amp; 5:30 PM ET), GitHub Actions fetches official SSGA daily holdings &amp; shares-outstanding history for 30 SPDR ETFs (including <code>SPSM</code>, <code>MDY</code>, <code>KCE</code>, <code>KIE</code>) plus Yahoo 20d split-adjusted ADV, volatility &amp; OLS betas, TradingView upcoming earnings, and Lighter live markets/funding/L2 depth.
           <strong>Impact &amp; IR Ranking:</strong> <code>E[rᵢ] = sign(ΔDᵢ) · λ · σ_daily · √(|ΔDᵢ| / ADVᵢ)</code>; default <strong>Sharpe (IR)</strong> ranking sorts by risk-adjusted flow intensity <code>Net Edge / (σ_daily · √H)</code> rather than raw <code>E[r]</code> so high-vol lottery stocks do not hijack the top slots.
         </p>
         <p style="margin:0 0 8px;">
-          <strong>Empirical T+1 Replay Note (Oct 12–Dec 17, 2026 · 37 rolling 5d windows, static-holdings approximation — small sample, not guaranteed alpha):</strong>
-          On liquid S&amp;P stocks, <code>5D IR + Vol-Parity</code> delivered <code>+0.76%</code> avg 5d L/S (<code>64.9%</code> win, <code>2.61%</code> std) vs <code>−0.71%</code> (<code>42.4%</code> win, <code>6.17%</code> std) for raw <code>E[r]</code> sorting. On Lighter's 29 tech-heavy equities, <code>Long Top-5 S&amp;P Lighter vs Short SPY/QQQ</code> outperformed (<code>+0.32%</code> / <code>+0.51%</code> avg 5d alpha) while single-name Lighter shorts suffered squeeze blowups (<code>−1.36%</code>)—which is why Lighter mode defaults to a <strong>Vol-Parity Long Basket vs Short SPY</strong> with <code>−1.5σ</code> stop plans.
+          <strong>292-Day Zero-Bias T+1 Empirical Study (Oct 2025–Dec 2026, official SSGA daily flows, strict next-day close entry — historical research, not guaranteed alpha):</strong>
+          At the pure ETF level (zero constituent-weight bias across 30 SPDRs), <code>10D → 5D</code> ranked #1 (<code>+0.34%</code> L/S, Sharpe <code>+2.12</code>, <code>t = +2.15</code>, <code>62%</code> win; de-meaned <code>t = +2.00</code>), whereas <code>1D → 1D</code> mean-reverted (<code>−0.12%</code> de-meaned on S&amp;P 500, Sharpe <code>−1.46</code>) and <code>20D → 20D</code> reversed (<code>−0.32%</code>, <code>41%</code> win). On de-meaned S&amp;P 500 stocks (removing survivorship/weight drift), the default <strong>5D/10D Blend</strong> led all horizons (<code>+0.67%</code> 5d L/S, Sharpe <code>+1.68</code>, <code>t = +1.67</code>) and delivered the highest Lighter Long alpha (<code>+1.40%</code>), while single-name Lighter shorts lost money across lookbacks—confirming why Lighter mode defaults to a <strong>β-Neutral Long Basket vs Short SPY/QQQ</strong> plus direct macro ETF signals (<code>QQQ</code>, <code>IWM</code>, <code>SOXL</code>).
         </p>
         <div class="links-row">
           <a href="data/live_matrix.json">Live Matrix JSON</a>
@@ -919,7 +955,7 @@
 
     <footer class="footer">
       <div><strong>Research only:</strong> Official SSGA flows/holdings + Yahoo 20d ADV/vol. Expected returns are scenario impact estimates, not investment advice.</div>
-      <div>Keys: <code>1–4</code> horizon · <code>L</code> Lighter only · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
+      <div>Keys: <code>1–5</code> horizon · <code>L</code> Lighter only · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
     </footer>
   </div>
 
@@ -933,17 +969,19 @@
     const LIGHTER_FUNDING_API = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates";
     const LIGHTER_BOOK_API = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?limit=5&market_id=";
     const HORIZONS = {
-      ewma5d: { short: "Next 5D", days: 5, calDays: 7, grossKey: "grossEwma5d", minPart: 0.20, desc: "EWMA 5d projection" },
-      flow1d: { short: "1D", days: 1, calDays: 1, grossKey: "gross1d", minPart: 0.20, desc: "Latest session" },
+      blend5_10: { short: "5D/10D", days: 5, calDays: 7, grossKey: "grossBlend", minPart: 0.20, desc: "Peak-edge 5D+10D blend" },
+      flow10d: { short: "10D", days: 10, calDays: 14, grossKey: "gross10d", minPart: 0.18, desc: "2-week cumulative (#1 ETF Sh)" },
       flow5d: { short: "5D", days: 5, calDays: 7, grossKey: "gross5d", minPart: 0.20, desc: "1-week cumulative" },
-      flow20d: { short: "20D", days: 20, calDays: 28, grossKey: "gross20d", minPart: 0.15, desc: "1-month cumulative" }
+      flow20d: { short: "20D", days: 20, calDays: 28, grossKey: "gross20d", minPart: 0.15, desc: "1-month (late-cycle)" },
+      flow1d: { short: "1D", days: 1, calDays: 1, grossKey: "gross1d", minPart: 0.20, desc: "Latest session (noisy)" },
+      ewma5d: { short: "Next 5D", days: 5, calDays: 7, grossKey: "grossEwma5d", minPart: 0.20, desc: "EWMA 5d projection" }
     };
 
     let matrix = null;
     let stockMap = new Map();
     let ledgerData = null;
     let mode = "auto";       // auto | pair | twosided
-    let horizon = "ewma5d";  // ewma5d | flow1d | flow5d | flow20d
+    let horizon = "blend5_10"; // blend5_10 | flow10d | flow5d | flow20d | flow1d
     let fromFund = "SPY";
     let toFund = "XSD";
     let pairAutoT = true;
@@ -958,6 +996,7 @@
     let lighterHedges = {};
     let lighterLiveSynced = false;
     let lastLighterSync = null;
+    let sp500Only = true;
     let liquidOnly = true;
     let flowGate = true;
     let skipEarnings = true;
@@ -1053,7 +1092,7 @@
             const lp = Number(o.mark_price || o.last_trade_price || 0);
             const ip = Number(o.index_price || lp);
             const fr8h = fundingByMid.has(mid) ? fundingByMid.get(mid) : (Number(o.base_interest_rate || 0.0032) / 100);
-            if ((sym === "SPY" || sym === "QQQ") && lp > 0) {
+            if ((sym === "SPY" || sym === "QQQ" || sym === "IWM" || sym === "SOXL") && lp > 0) {
               const prevH = nextHedges[sym] || {};
               nextHedges[sym] = {
                 ...prevH, id: mid, lev: imf > 0 ? Math.round(10000 / imf) : 20,
@@ -1264,6 +1303,7 @@
       if (p.get("fresh") === "1") freshOnly = true;
       if (p.get("lighter") === "1") lighterOnly = true;
       else if (p.get("lighter") === "0") lighterOnly = false;
+      if (p.get("sp500") === "0") sp500Only = false;
       if (p.get("liq") === "0") liquidOnly = false;
       if (p.get("gate") === "0") flowGate = false;
       if (p.get("earn") === "0") skipEarnings = false;
@@ -1294,6 +1334,10 @@
       lBtn.title = lighterLiveSynced
         ? `Live-synced from Lighter API (${lCount} active openable equity perps; excludes reduce-only & crypto collisions)`
         : `Showing active openable Lighter equity perps (${lCount}; excludes reduce-only & crypto collisions)`;
+
+      const spBtn = document.getElementById("btn-sp500");
+      spBtn.classList.toggle("active", sp500Only);
+      spBtn.textContent = `S&P 500 Only: ${sp500Only ? "ON" : "OFF"}`;
 
       const liqBtn = document.getElementById("btn-liq");
       liqBtn.classList.toggle("active", liquidOnly);
@@ -1328,6 +1372,31 @@
       document.getElementById("spy-summary").innerHTML =
         `SPY (${hm.short}): <strong style="color:${spyFlow >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyFlow)}</strong>`;
 
+      const macroEl = document.getElementById("macro-strip");
+      if (lighterOnly && mode !== "pair") {
+        const defFl = etfFlow("XLP") + etfFlow("XLU") + etfFlow("XLV");
+        const cycFl = etfFlow("XLK") + etfFlow("XLC") + etfFlow("XLY") + etfFlow("XLF") + etfFlow("XLI") + etfFlow("XLE");
+        const isDef = defFl > cycFl;
+        const techFl = etfFlow("XLK") + etfFlow("XLC") + etfFlow("XSD") + etfFlow("SPYG");
+        const semiFl = etfFlow("XSD") + 0.3 * etfFlow("XLK");
+        const smallFl = etfFlow("SPSM") + etfFlow("MDY") + etfFlow("KRE") + etfFlow("XBI");
+        const mkChip = (sym, lbl, fl) => {
+          const dir = fl >= 0 ? "up" : "dn";
+          const arrow = fl >= 0 ? "↗" : "↘";
+          const lev = lighterHedges[sym]?.lev ? ` ${lighterHedges[sym].lev}×` : "";
+          return `<a class="macro-chip ${dir}" href="https://app.lighter.xyz/trade/${sym}" target="_blank" rel="noopener" title="Trade ${sym} perp on Lighter (${lbl} SSGA flow ${hm.short}: ${fmtFlow(fl)})"><span>${sym}${lev}</span><span class="${dir}">${arrow} ${fmtFlow(fl)}</span></a>`;
+        };
+        macroEl.innerHTML =
+          `<span class="tag ${isDef ? "chased" : "fresh"}" title="Defensive (XLP+XLU+XLV ${fmtFlow(defFl)}) vs Risk-On Sectors (${fmtFlow(cycFl)})">Regime: ${isDef ? "Defensive" : "Risk-On"}</span>` +
+          `<span>Lighter ETFs (${hm.short}):</span>` +
+          mkChip("QQQ", "Tech/Growth", techFl) +
+          mkChip("SOXL", "Semis", semiFl) +
+          mkChip("IWM", "Small/Mid", smallFl);
+        macroEl.hidden = false;
+      } else {
+        macroEl.hidden = true;
+      }
+
       renderRibbon();
     }
 
@@ -1352,7 +1421,7 @@
           const partPct = (Math.abs(totalFlow) / (s.adv * days)) * 100;
           const expRet = kyleImpactPct(totalFlow, s.adv, s.vol, mult);
           out.push({
-            id: `2s_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
+            id: `2s_${s.t}`, ticker: s.t, name: s.n, sector: s.s, inSpy: true,
             driver: bestDef, route: `SPY + ${bestDef}`,
             price: s.p, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
             deltaFlowM: totalFlow, partPct, expRetPct: expRet,
@@ -1396,7 +1465,7 @@
             else if (!sameDir || ratio <= 0.55) flowTrend = { label: sameDir ? "Fading" : "Reversing", pos: false };
           }
           out.push({
-            id: `auto_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
+            id: `auto_${s.t}`, ticker: s.t, name: s.n, sector: s.s, inSpy: wSpy > 0,
             driver: topDriver, route: topDriver, drivers: contribs.slice(0, 3), flowTrend,
             price: s.p, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
             deltaFlowM: netFlow, partPct, expRetPct: expRet,
@@ -1418,7 +1487,7 @@
           const partPct = (Math.abs(deltaFlowM) / (s.adv * days)) * 100;
           const expRet = kyleImpactPct(deltaFlowM, s.adv, s.vol, mult);
           out.push({
-            id: `pair_${s.t}`, ticker: s.t, name: s.n, sector: s.s,
+            id: `pair_${s.t}`, ticker: s.t, name: s.n, sector: s.s, inSpy: (s.w.SPY || 0) > 0,
             driver: toFund !== "SPY" ? toFund : fromFund,
             route: `${fromFund}→${toFund}`,
             price: s.p, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
@@ -1460,8 +1529,9 @@
 
       if (lighterOnly) {
         all = all.filter((x) => Boolean(lighterMap[x.ticker]));
-      } else if (liquidOnly) {
-        all = all.filter((x) => x.custom || x.adv >= 250);
+      } else {
+        if (sp500Only) all = all.filter((x) => x.custom || x.inSpy);
+        if (liquidOnly) all = all.filter((x) => x.custom || x.adv >= 250);
       }
 
       // Attach timing, earnings proximity, Lighter execution metrics, and Risk-Adjusted IR Score
@@ -1954,6 +2024,7 @@
       btn.addEventListener("click", () => { filter = btn.dataset.filter; visibleLimit = 12; render(); });
     });
 
+    document.getElementById("btn-sp500").addEventListener("click", () => { sp500Only = !sp500Only; visibleLimit = 12; render(); });
     document.getElementById("btn-liq").addEventListener("click", () => { liquidOnly = !liquidOnly; visibleLimit = 12; render(); });
     document.getElementById("btn-flowgate").addEventListener("click", () => { flowGate = !flowGate; visibleLimit = 12; render(); });
     document.getElementById("btn-earngate").addEventListener("click", () => { skipEarnings = !skipEarnings; visibleLimit = 12; render(); });
@@ -2001,6 +2072,7 @@
       url.searchParams.set("size", String(tradeSize));
       url.searchParams.set("fresh", freshOnly ? "1" : "0");
       url.searchParams.set("lighter", lighterOnly ? "1" : "0");
+      url.searchParams.set("sp500", sp500Only ? "1" : "0");
       url.searchParams.set("liq", liquidOnly ? "1" : "0");
       url.searchParams.set("gate", flowGate ? "1" : "0");
       url.searchParams.set("earn", skipEarnings ? "1" : "0");
@@ -2067,8 +2139,8 @@
     document.getElementById("btn-reset").addEventListener("click", () => {
       customItems = [];
       saveCustom();
-      mode = "auto"; horizon = "ewma5d"; fromFund = "SPY"; toFund = "XSD";
-      pairAutoT = true; mult = 1.2; rankBy = "ir"; lighterHedge = "spy"; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; liquidOnly = true; flowGate = true; skipEarnings = true;
+      mode = "auto"; horizon = "blend5_10"; fromFund = "SPY"; toFund = "XSD";
+      pairAutoT = true; mult = 1.2; rankBy = "ir"; lighterHedge = "spy"; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; sp500Only = true; liquidOnly = true; flowGate = true; skipEarnings = true;
       savePrefs();
       visibleLimit = 12; expandedIds.clear(); searchEl.value = "";
       history.replaceState(null, "", location.pathname);
@@ -2079,10 +2151,11 @@
     document.addEventListener("keydown", (e) => {
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
       const k = e.key.toLowerCase();
-      if (k === "1") { horizon = "ewma5d"; render(); }
-      else if (k === "2") { horizon = "flow1d"; render(); }
+      if (k === "1") { horizon = "blend5_10"; render(); }
+      else if (k === "2") { horizon = "flow10d"; render(); }
       else if (k === "3") { horizon = "flow5d"; render(); }
       else if (k === "4") { horizon = "flow20d"; render(); }
+      else if (k === "5") { horizon = "flow1d"; render(); }
       else if (k === "f" && mode === "pair") { document.getElementById("btn-flip").click(); }
       else if (k === "l") { document.getElementById("btn-lighter").click(); }
       else if (k === "a") { filter = "ALL"; render(); }

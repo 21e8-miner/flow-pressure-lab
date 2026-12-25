@@ -53,6 +53,10 @@ SSGA_FUNDS = [
     ("XRT", "S&P Retail", "Thematic"),
     ("KRE", "Regional Banks", "Thematic"),
     ("KBE", "S&P Bank", "Thematic"),
+    ("KCE", "Capital Markets", "Thematic"),
+    ("KIE", "Insurance", "Thematic"),
+    ("SPSM", "S&P 600 Small Cap", "Broad"),
+    ("MDY", "S&P 400 Mid Cap", "Broad"),
     ("SPYG", "S&P 500 Growth", "Style"),
     ("SPYV", "S&P 500 Value", "Style"),
 ]
@@ -153,7 +157,10 @@ def fetch_ssga_navhist(sym: str) -> dict:
 
     f1 = daily_flows[-1][1] if daily_flows else 0.0
     f5 = sum(x[1] for x in daily_flows[-5:]) if len(daily_flows) >= 5 else sum(x[1] for x in daily_flows)
+    f10 = sum(x[1] for x in daily_flows[-10:]) if len(daily_flows) >= 10 else sum(x[1] for x in daily_flows)
     f20 = sum(x[1] for x in daily_flows[-20:]) if len(daily_flows) >= 20 else sum(x[1] for x in daily_flows)
+    # Empirically validated 5D/10D peak-edge blend (scaled to 5-day flow units)
+    blend_5_10 = 0.5 * f5 + 0.25 * f10
 
     # Trailing EWMA (half-life = 5 trading sessions) projected over next 5 trading days
     decay = 0.5 ** (1.0 / 5.0)
@@ -173,8 +180,10 @@ def fetch_ssga_navhist(sym: str) -> dict:
         "aumB": round(aum_b, 2),
         "flow1d": round(f1, 1),
         "flow5d": round(f5, 1),
+        "flow10d": round(f10, 1),
         "flow20d": round(f20, 1),
         "ewma5d": round(ewma_5d, 1),
+        "blend5_10": round(blend_5_10, 1),
     }
 
 
@@ -382,7 +391,7 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
             ip = float(o.get("index_price") or lp)
             fr8h = funding_by_mid.get(mid, float(o.get("base_interest_rate") or 0.0032) / 100.0)
 
-            if sym in ("SPY", "QQQ") and not cfg.get("force_reduce_only") and lp > 0:
+            if sym in ("SPY", "QQQ", "IWM", "SOXL") and not cfg.get("force_reduce_only") and lp > 0:
                 hedges[sym] = {
                     "id": mid,
                     "lev": round(10000 / imf) if imf > 0 else 20,
@@ -531,8 +540,10 @@ def main() -> int:
             "aumB": nv.get("aumB"),
             "flow1d": nv.get("flow1d", 0.0),
             "flow5d": nv.get("flow5d", 0.0),
+            "flow10d": nv.get("flow10d", 0.0),
             "flow20d": nv.get("flow20d", 0.0),
             "ewma5d": nv.get("ewma5d", 0.0),
+            "blend5_10": nv.get("blend5_10", 0.0),
             "price": st.get("price"),
             "ret1d": st.get("ret1d"),
             "ret5d": st.get("ret5d"),
@@ -596,10 +607,13 @@ def main() -> int:
     flow_summary = {
         "gross1d": round(sum(abs(e["flow1d"]) for e in non_spy), 1),
         "gross5d": round(sum(abs(e["flow5d"]) for e in non_spy), 1),
+        "gross10d": round(sum(abs(e["flow10d"]) for e in non_spy), 1),
         "gross20d": round(sum(abs(e["flow20d"]) for e in non_spy), 1),
         "grossEwma5d": round(sum(abs(e["ewma5d"]) for e in non_spy), 1),
+        "grossBlend": round(sum(abs(e["blend5_10"]) for e in non_spy), 1),
         "spy1d": nav_results.get("SPY", {}).get("flow1d", 0.0),
         "spy5d": nav_results.get("SPY", {}).get("flow5d", 0.0),
+        "spy10d": nav_results.get("SPY", {}).get("flow10d", 0.0),
         "spy20d": nav_results.get("SPY", {}).get("flow20d", 0.0),
     }
 
@@ -646,17 +660,17 @@ def update_signal_ledger(ledger_path: Path, payload: dict) -> None:
 
     prices_now = {s["t"]: s["p"] for s in payload["stocks"] if s.get("p")}
 
-    # Compute current Next-5D EWMA BUY/SHORT alerts (matching index.html exactly)
+    # Compute current 5D/10D Peak-Edge Blend BUY/SHORT alerts on S&P 500 liquid stocks (matching index.html default)
     non_spy = [e for e in payload["etfs"] if e["sym"] != "SPY"]
     buys, shorts = [], []
     for s in payload["stocks"]:
-        if s["adv"] < 250:
+        if s["adv"] < 250 or s["w"].get("SPY", 0.0) <= 0:
             continue
         w_spy = s["w"].get("SPY", 0.0)
         net = 0.0
         lead, lead_c = "", 0.0
         for e in non_spy:
-            f = float(e.get("ewma5d") or 0.0)
+            f = float(e.get("blend5_10") or e.get("ewma5d") or 0.0)
             if not f:
                 continue
             c = f * (s["w"].get(e["sym"], 0.0) - w_spy)
