@@ -220,7 +220,28 @@
       border-top: 1px solid var(--border);
     }
 
-    .pair-row[hidden], .settings-panel[hidden], .status-line[hidden] { display: none; }
+    .pair-row[hidden], .short-row[hidden], .settings-panel[hidden], .status-line[hidden] { display: none; }
+
+    .short-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .rebal-ctrl {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .rebal-ctrl[hidden] { display: none; }
+    .rebal-ctrl input[type="range"] { width: 110px; }
 
     @media (max-width: 720px) {
       .pair-row { grid-template-columns: 1fr; }
@@ -750,16 +771,34 @@
       <div class="toolbar-row">
         <div class="seg" role="group" aria-label="Scanner mode">
           <button type="button" class="active" data-mode="auto">Live ETFs</button>
+          <button type="button" data-mode="short" title="Short-term (Intraday–2D) engines: 3:30 PM Leveraged MOC Rebalance, 1D Contrarian Fade & 10D+1D Dip (key T)">Short-Term</button>
           <button type="button" data-mode="pair">Single Pair</button>
           <button type="button" data-mode="twosided">Two-Sided</button>
         </div>
 
-        <div class="seg" role="group" aria-label="Time horizon">
+        <div id="horizon-seg" class="seg" role="group" aria-label="Time horizon">
           <button type="button" class="active" data-horizon="blend5_10" title="Empirically strongest 5D/10D blend (292-day zero-bias S&P 500 Sh +1.68, Lighter Long +1.40%)">5D/10D ★</button>
           <button type="button" data-horizon="flow10d" title="10-day cumulative flow — highest 292-day zero-bias ETF-level edge (Sh +2.12, t +2.15, 62% win)">10D</button>
           <button type="button" data-horizon="flow5d" title="5-day cumulative primary-market flow">5D</button>
           <button type="button" data-horizon="flow20d" title="20-day cumulative flow (note: 292-day test shows flow exhaustion/reversal after 20d)">20D</button>
           <button type="button" data-horizon="flow1d" title="Latest session only (caution: 292-day test shows 1D flow mean-reverts at 1D hold, Sh −1.46)">1D</button>
+        </div>
+      </div>
+
+      <!-- Short-Term (Intraday - 2D) Controls -->
+      <div id="short-row" class="short-row" hidden>
+        <div class="seg" role="group" aria-label="Short-term engine">
+          <button type="button" class="active" data-short-eng="rebal" title="Exact 3:50 PM mechanical MOC rebalance from 28 leveraged ETFs ($4.0B per +1% move)">3:30 PM Rebalance</button>
+          <button type="button" data-short-eng="fade" title="Fade overnight 1D SSGA creation/redemption overshoot (292d zero-bias Sh +1.62 S&P / +1.76 Lighter)">1D Flow Fade</button>
+          <button type="button" data-short-eng="dip" title="Long-only 1D pullback entry into 5D/10D institutional inflow wave (292d 2D Lighter Long Sh +1.15)">10D + 1D Dip</button>
+        </div>
+        <div id="rebal-ctrl" class="rebal-ctrl">
+          <span>Move:</span>
+          <strong id="rebal-val" style="color:var(--brand);font-family:var(--font-mono);min-width:44px;">+2.0%</strong>
+          <input id="rebal-slider" type="range" min="-4" max="4" step="0.5" value="2" aria-label="Intraday move percent for MOC rebalance">
+          <button type="button" id="btn-rebal-dn" class="icon-btn" style="padding:2px 6px;font-size:10.5px;">−2%</button>
+          <button type="button" id="btn-rebal-up" class="icon-btn" style="padding:2px 6px;font-size:10.5px;">+2%</button>
+          <button type="button" id="btn-rebal-live" class="icon-btn auto-active" style="padding:2px 6px;font-size:10.5px;" title="Use live Lighter intraday index_price moves when markets are open">Live</button>
         </div>
       </div>
 
@@ -866,6 +905,7 @@
         <button type="button" class="f-pill" data-filter="SELL">SELL</button>
         <button type="button" id="btn-fresh" class="f-pill" title="Show only FRESH setups where 5-day price has not yet chased the flow (|z5d| <= 0.55)">Fresh Only</button>
         <button type="button" id="btn-lighter" class="f-pill lighter-pill" title="Show only active, openable equity perps live on Lighter API (excludes crypto ticker collisions & reduce-only markets; key L)">Lighter Only</button>
+        <button type="button" id="btn-tight" class="f-pill" hidden title="Filter to liquid Lighter books with L2 spread <= 5 bps (essential for 1D–2D short-term edges)">Tight ≤5 bps</button>
       </div>
       <div class="filter-right">
         <input id="search-in" class="search-in" type="search" placeholder="Search ticker / ETF..." aria-label="Filter ticker or ETF">
@@ -897,12 +937,12 @@
             Combines official daily SSGA creations/redemptions across 29 sector/industry/cap/style SPDRs vs SPY using the empirically strongest 5D/10D blend. Click any alert card for risk plan &amp; Lighter execution edge.
           </div>
           <div class="guide-card">
-            <strong>2. Single Pair</strong>
-            Click any ETF in the top flow ribbon (or switch to Single Pair) to isolate one rotation. <em>Auto T</em> matches observed SSGA flow; drag the slider to stress-test larger waves.
+            <strong>2. Short-Term (1–2D &amp; 3:30 PM Rebalance)</strong>
+            Press <code>T</code> for three short-horizon engines: <strong>3:30 PM Rebalance</strong> (exact MOC dollar flow from 28 leveraged ETFs like <code>TQQQ/SQQQ</code>, <code>SOXL/SOXS</code>, <code>TSLL</code>, <code>MUU</code>), <strong>1D Flow Fade</strong> (fades overnight AP overshoots), and <strong>10D + 1D Dip</strong> (pullback entry into persistent inflows).
           </div>
           <div class="guide-card">
-            <strong>3. Two-Sided Support</strong>
-            Tests the "Walmart effect": S&amp;P 500 stocks receiving positive demand from both broad SPY inflows and defensive shifts into XLP, XLU, or XLV.
+            <strong>3. Single Pair &amp; Two-Sided</strong>
+            Click any ETF in the top flow ribbon to isolate a rotation, or switch to Two-Sided to find S&amp;P 500 names backed by both SPY inflows and defensive shifts (XLP/XLU/XLV).
           </div>
           <div class="guide-card">
             <strong>4. Lighter Only Filter (Key L)</strong>
@@ -955,7 +995,7 @@
 
     <footer class="footer">
       <div><strong>Research only:</strong> Official SSGA flows/holdings + Yahoo 20d ADV/vol. Expected returns are scenario impact estimates, not investment advice.</div>
-      <div>Keys: <code>1–5</code> horizon · <code>L</code> Lighter only · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
+      <div>Keys: <code>1–5</code> horizon · <code>T</code> Short-Term · <code>L</code> Lighter only · <code>F</code> flip pair · <code>A/B/X/S</code> filter</div>
     </footer>
   </div>
 
@@ -980,7 +1020,9 @@
     let matrix = null;
     let stockMap = new Map();
     let ledgerData = null;
-    let mode = "auto";       // auto | pair | twosided
+    let mode = "auto";       // auto | short | pair | twosided
+    let shortEngine = "rebal"; // rebal | fade | dip
+    let rebalLive = true;
     let horizon = "blend5_10"; // blend5_10 | flow10d | flow5d | flow20d | flow1d
     let fromFund = "SPY";
     let toFund = "XSD";
@@ -992,6 +1034,7 @@
     let filter = "ALL";
     let freshOnly = false;
     let lighterOnly = false;
+    let tightOnly = false;
     let lighterMap = {};
     let lighterHedges = {};
     let lighterLiveSynced = false;
@@ -1021,6 +1064,8 @@
     const selTo = document.getElementById("sel-to");
     const sliderEl = document.getElementById("flow-slider");
     const flowValEl = document.getElementById("flow-val");
+    const rebalSliderEl = document.getElementById("rebal-slider");
+    const rebalValEl = document.getElementById("rebal-val");
     const feedEl = document.getElementById("alert-feed");
     const moreEl = document.getElementById("more-row");
     const searchEl = document.getElementById("search-in");
@@ -1166,6 +1211,8 @@
       const sprCostPct = (Number(l.sprBps || 0)) / 100;
       const netEdgePct = Math.abs(a.expRetPct) + fundCarryPct - sprCostPct;
       const minDepthK = (l.bidK != null && l.askK != null) ? Math.min(l.bidK, l.askK) : null;
+      const totDepthK = (l.bidK != null && l.askK != null) ? (l.bidK + l.askK) : 0;
+      const l2ImbPct = totDepthK > 0 ? ((l.bidK - l.askK) / totDepthK) * 100 : null;
       const isThin = (minDepthK != null && minDepthK < 2.5) || (l.sprBps != null && l.sprBps > 12);
       const hasIdx = Boolean(l.idx && l.idx > 0);
       const basisPct = hasIdx
@@ -1175,7 +1222,31 @@
       // Rich if buying at >= +0.45% premium or shorting at <= -0.45% discount vs live index; favorable if opposite
       const badBasis = isShort ? (basisPct <= -0.45) : (basisPct >= 0.45);
       const goodBasis = isShort ? (basisPct >= 0.45) : (basisPct <= -0.45);
-      return { fundCarryPct, sprCostPct, netEdgePct, minDepthK, isThin, basisPct, hasIdx, intradayPct, badBasis, goodBasis, frApr: l.frApr ?? (fr8h * 3 * 365 * 100) };
+      return { fundCarryPct, sprCostPct, netEdgePct, minDepthK, l2ImbPct, isThin, basisPct, hasIdx, intradayPct, badBasis, goodBasis, frApr: l.frApr ?? (fr8h * 3 * 365 * 100) };
+    }
+
+    function getRebalMoves() {
+      const h = lighterHedges || {};
+      const liveRet = (sym) => {
+        const x = h[sym];
+        if (!x || !x.idx || !x.prevClose || x.prevClose <= 0) return null;
+        return ((x.idx / x.prevClose) - 1) * 100;
+      };
+      const lSpy = liveRet("SPY");
+      const lQqq = liveRet("QQQ");
+      const lIwm = liveRet("IWM");
+      const lSoxl = liveRet("SOXL");
+      const liveActive = rebalLive && ((lSpy != null && Math.abs(lSpy) >= 0.25) || (lQqq != null && Math.abs(lQqq) >= 0.25));
+      if (liveActive) {
+        const rSpy = lSpy ?? 0;
+        const rQqq = lQqq ?? rSpy;
+        const rIwm = lIwm ?? rSpy;
+        const rSemi = lSoxl != null ? (lSoxl / 3.0) : rQqq;
+        const rTech = 0.5 * rQqq + 0.5 * rSpy;
+        return { isLive: true, SPY: rSpy, QQQ: rQqq, IWM: rIwm, SEMI: rSemi, TECH: rTech, scen: rQqq };
+      }
+      const scen = Number(rebalSliderEl.value) || 0;
+      return { isLive: false, SPY: scen, QQQ: scen, IWM: scen, SEMI: scen, TECH: scen, scen };
     }
 
     function daysUntilEarn(earnStr) {
@@ -1287,8 +1358,9 @@
       }
       const syms = new Set(matrix.etfs.map((e) => e.sym));
       const p = new URLSearchParams(location.search);
-      if (["auto", "pair", "twosided"].includes(p.get("mode"))) mode = p.get("mode");
+      if (["auto", "short", "pair", "twosided"].includes(p.get("mode"))) mode = p.get("mode");
       else if (["auto", "pair"].includes(p.get("src"))) mode = p.get("src");
+      if (["rebal", "fade", "dip"].includes(p.get("eng"))) shortEngine = p.get("eng");
       if (HORIZONS[p.get("h")]) horizon = p.get("h");
       if (syms.has(p.get("from"))) fromFund = p.get("from");
       if (syms.has(p.get("to"))) toFund = p.get("to");
@@ -1303,6 +1375,7 @@
       if (p.get("fresh") === "1") freshOnly = true;
       if (p.get("lighter") === "1") lighterOnly = true;
       else if (p.get("lighter") === "0") lighterOnly = false;
+      if (p.get("tight") === "1") tightOnly = true;
       if (p.get("sp500") === "0") sp500Only = false;
       if (p.get("liq") === "0") liquidOnly = false;
       if (p.get("gate") === "0") flowGate = false;
@@ -1321,6 +1394,7 @@
     function syncUI() {
       const hm = HORIZONS[horizon];
       document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+      document.querySelectorAll("[data-short-eng]").forEach((b) => b.classList.toggle("active", b.dataset.shortEng === shortEngine));
       document.querySelectorAll("[data-horizon]").forEach((b) => b.classList.toggle("active", b.dataset.horizon === horizon));
       document.querySelectorAll("[data-mult]").forEach((b) => b.classList.toggle("active", Number(b.dataset.mult) === mult));
       document.querySelectorAll("[data-rank]").forEach((b) => b.classList.toggle("active", b.dataset.rank === rankBy));
@@ -1334,6 +1408,10 @@
       lBtn.title = lighterLiveSynced
         ? `Live-synced from Lighter API (${lCount} active openable equity perps; excludes reduce-only & crypto collisions)`
         : `Showing active openable Lighter equity perps (${lCount}; excludes reduce-only & crypto collisions)`;
+
+      const tBtn = document.getElementById("btn-tight");
+      tBtn.hidden = !lighterOnly;
+      tBtn.classList.toggle("active", tightOnly);
 
       const spBtn = document.getElementById("btn-sp500");
       spBtn.classList.toggle("active", sp500Only);
@@ -1351,6 +1429,9 @@
       earnBtn.classList.toggle("active", skipEarnings);
       earnBtn.textContent = `Skip Earnings ≤7d: ${skipEarnings ? "ON" : "OFF"}`;
 
+      document.getElementById("horizon-seg").hidden = mode === "short";
+      document.getElementById("short-row").hidden = mode !== "short";
+      document.getElementById("rebal-ctrl").hidden = !(mode === "short" && shortEngine === "rebal");
       document.getElementById("pair-row").hidden = mode !== "pair";
       document.getElementById("status-line").hidden = mode === "pair";
 
@@ -1361,19 +1442,64 @@
 
       const grossM = (matrix.flow_summary || {})[hm.grossKey] || 0;
       const spyFlow = etfFlow("SPY");
-      if (mode === "twosided") {
+      const rebMoves = getRebalMoves();
+      const btnRebLive = document.getElementById("btn-rebal-live");
+      btnRebLive.classList.toggle("auto-active", rebalLive);
+      if (mode === "short" && shortEngine === "rebal") {
+        const mvStr = rebMoves.isLive ? `Live ${rebMoves.QQQ >= 0 ? "+" : ""}${rebMoves.QQQ.toFixed(1)}%` : `${rebMoves.scen >= 0 ? "+" : ""}${rebMoves.scen.toFixed(1)}%`;
+        rebalValEl.textContent = mvStr;
+        const pools = matrix.rebalance?.pools || {};
+        const qM = (pools.QQQ?.per1PctM || 0) * rebMoves.QQQ;
+        const sM = (pools.SEMI?.per1PctM || 0) * rebMoves.SEMI;
+        const pM = (pools.SPY?.per1PctM || 0) * rebMoves.SPY;
+        const iM = (pools.IWM?.per1PctM || 0) * rebMoves.IWM;
+        const totM = qM + sM + pM + iM;
+        document.getElementById("wave-summary").innerHTML =
+          `<strong>3:50 PM Forced MOC</strong> (${rebMoves.isLive ? "Live Lighter Intraday" : `What-If ${rebMoves.scen >= 0 ? "+" : ""}${rebMoves.scen.toFixed(1)}% · markets flat`}): <strong>${fmtFlow(totM)}</strong> across 28 leveraged ETFs`;
+        document.getElementById("spy-summary").innerHTML =
+          `QQQ <strong style="color:${qM >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(qM)}</strong> · SEMI <strong style="color:${sM >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(sM)}</strong>`;
+      } else if (mode === "short" && shortEngine === "fade") {
+        document.getElementById("wave-summary").innerHTML =
+          `<strong>1D Flow Fade</strong> (Contrarian · 1D hold): Fading yesterday's SSGA creation/redemption overshoot (292d zero-bias <strong>Sh +1.62</strong> S&amp;P / <strong>+1.76</strong> Lighter)`;
+        document.getElementById("spy-summary").innerHTML =
+          `1D Gross: <strong>${fmtFlow((matrix.flow_summary || {}).gross1d || 0, false)}</strong> · Use ≤5 bps Limit`;
+      } else if (mode === "short" && shortEngine === "dip") {
+        document.getElementById("wave-summary").innerHTML =
+          `<strong>10D Tailwind + 1D Dip</strong> (Long-Only · 2D hold): Pulling back red inside persistent 5D/10D institutional inflows (292d Lighter Long <strong>Sh +1.15</strong>)`;
+        document.getElementById("spy-summary").innerHTML =
+          `Hedge β w/ <strong>SPY / QQQ</strong> · Stop −0.9σ`;
+      } else if (mode === "twosided") {
         document.getElementById("wave-summary").innerHTML =
           `<strong>Two-Sided Mode</strong> (${hm.short}): S&amp;P 500 names supported in both SPY inflows &amp; defensive XLP/XLU/XLV shifts`;
+        document.getElementById("spy-summary").innerHTML =
+          `SPY (${hm.short}): <strong style="color:${spyFlow >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyFlow)}</strong>`;
       } else {
-        const nonSpyCount = Math.max(1, (matrix.etfs?.length || 26) - 1);
+        const nonSpyCount = Math.max(1, (matrix.etfs?.length || 30) - 1);
         document.getElementById("wave-summary").innerHTML =
           `Auto Wave (<strong>${hm.short}</strong> · ${hm.desc}): <strong>${fmtFlow(grossM, false)}</strong> across ${nonSpyCount} SPDRs`;
+        document.getElementById("spy-summary").innerHTML =
+          `SPY (${hm.short}): <strong style="color:${spyFlow >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyFlow)}</strong>`;
       }
-      document.getElementById("spy-summary").innerHTML =
-        `SPY (${hm.short}): <strong style="color:${spyFlow >= 0 ? "var(--buy)" : "var(--short)"}">${fmtFlow(spyFlow)}</strong>`;
 
       const macroEl = document.getElementById("macro-strip");
-      if (lighterOnly && mode !== "pair") {
+      if (mode === "short" && shortEngine === "rebal" && matrix.rebalance?.pools) {
+        const pools = matrix.rebalance.pools;
+        const mkMocChip = (sym, key, lbl) => {
+          const fl = (pools[key]?.per1PctM || 0) * (rebMoves[key] || 0);
+          const dir = fl >= 0 ? "up" : "dn";
+          const arrow = fl >= 0 ? "↗" : "↘";
+          const lev = lighterHedges[sym]?.lev ? ` ${lighterHedges[sym].lev}×` : "";
+          return `<a class="macro-chip ${dir}" href="https://app.lighter.xyz/trade/${sym}" target="_blank" rel="noopener" title="${lbl} (${(pools[key]?.etfs || []).join("+")} · $${pools[key]?.aumB}B AUM): forced MOC ${fmtFlow(fl)}"><span>${sym}${lev}</span><span class="${dir}">${arrow} ${fmtFlow(fl)}</span></a>`;
+        };
+        macroEl.innerHTML =
+          `<span class="tag ${rebMoves.scen >= 0 ? "fresh" : "stop"}">3:50 PM MOC</span>` +
+          `<span>Lighter Index Rebalance:</span>` +
+          mkMocChip("QQQ", "QQQ", "Nasdaq-100 3x/2x") +
+          mkMocChip("SOXL", "SEMI", "Semis 3x/2x") +
+          mkMocChip("SPY", "SPY", "S&P 500 3x/2x") +
+          mkMocChip("IWM", "IWM", "Russell 2000 3x");
+        macroEl.hidden = false;
+      } else if (lighterOnly && mode !== "pair") {
         const defFl = etfFlow("XLP") + etfFlow("XLU") + etfFlow("XLV");
         const cycFl = etfFlow("XLK") + etfFlow("XLC") + etfFlow("XLY") + etfFlow("XLF") + etfFlow("XLI") + etfFlow("XLE");
         const isDef = defFl > cycFl;
@@ -1405,7 +1531,132 @@
       const days = hm.days;
       const out = [];
 
-      if (mode === "twosided") {
+      if (mode === "short") {
+        if (shortEngine === "rebal" && matrix.rebalance) {
+          const reb = matrix.rebalance;
+          const pools = reb.pools || {};
+          const wts = reb.weights || {};
+          const singles = reb.single || {};
+          const mv = getRebalMoves();
+          for (const s of matrix.stocks) {
+            const contribs = [];
+            let netMoc = 0;
+            const addPool = (key, w, label, r) => {
+              if (!w || !pools[key]?.per1PctM || !r) return;
+              const c = w * pools[key].per1PctM * r;
+              if (Math.abs(c) >= 0.2) { netMoc += c; contribs.push({ sym: label, val: c }); }
+            };
+            addPool("SEMI", wts.SEMI?.[s.t] || 0, "SOXL/S", mv.SEMI);
+            addPool("QQQ", wts.QQQ?.[s.t] || 0, "TQQQ/S", mv.QQQ);
+            addPool("SPY", s.w?.SPY || 0, "UPRO/S", mv.SPY);
+            addPool("TECH", wts.TECH?.[s.t] || 0, "TECL/S", mv.TECH);
+            if (singles[s.t]) {
+              const l = lighterMap[s.t];
+              const rStk = (mv.isLive && l?.idx && s.p > 0) ? ((l.idx / s.p) - 1) * 100 : mv.scen;
+              const c = singles[s.t].per1PctM * rStk;
+              if (Math.abs(c) >= 0.2) {
+                netMoc += c;
+                contribs.push({ sym: singles[s.t].etfs.join("/"), val: c });
+              }
+            }
+            if (Math.abs(netMoc) < 1.0) continue;
+            contribs.sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
+            const partPct = (Math.abs(netMoc) / s.adv) * 100;
+            const expRet = kyleImpactPct(netMoc, s.adv, s.vol, mult);
+            const sig = (expRet >= 0.25 && (!flowGate || partPct >= 0.25)) ? "BUY"
+              : (expRet <= -0.25 && (!flowGate || partPct >= 0.25)) ? "SHORT" : "SELL";
+            out.push({
+              id: `reb_${s.t}`, ticker: s.t, name: s.n, sector: s.s, inSpy: (s.w?.SPY || 0) > 0,
+              driver: contribs[0]?.sym || "MOC", route: contribs.slice(0, 2).map((x) => x.sym).join("+"),
+              drivers: contribs.slice(0, 4),
+              price: s.p, r1: s.r1, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
+              deltaFlowM: netMoc, partPct, expRetPct: expRet,
+              lowRet: kyleImpactPct(netMoc, s.adv, s.vol, 0.7),
+              highRet: kyleImpactPct(netMoc, s.adv, s.vol, 2.0),
+              signal: sig,
+              horizonDays: 1, horizonTag: "3:50 MOC", stopMult: 0.6, timeStopTxt: "4:00 PM Close",
+              detail: `Forced 3:50 PM MOC from ${contribs.map((c) => `${c.sym} ${fmtFlow(c.val)}`).join(" + ")}`,
+              custom: false
+            });
+          }
+        } else if (shortEngine === "fade") {
+          const nonSpy = matrix.etfs.filter((e) => e.sym !== "SPY");
+          for (const s of matrix.stocks) {
+            const wSpy = s.w?.SPY || 0;
+            let raw1d = 0;
+            const contribs = [];
+            for (const e of nonSpy) {
+              const dw = (s.w?.[e.sym] || 0) - wSpy;
+              const f = Number(e.flow1d || 0);
+              if (dw && f) {
+                const c = f * dw;
+                raw1d += c;
+                if (Math.abs(c) >= 0.1) contribs.push({ sym: e.sym, val: -c });
+              }
+            }
+            if (Math.abs(raw1d) < 0.25) continue;
+            // Contrarian fade: flip sign of 1D AP creation overshoot
+            const fadeFlow = -raw1d;
+            contribs.sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
+            const top = contribs[0]?.sym || "";
+            const partPct = (Math.abs(fadeFlow) / s.adv) * 100;
+            const expRet = kyleImpactPct(fadeFlow, s.adv, s.vol, mult * 0.75);
+            const sig = (expRet >= 0.25 && (!flowGate || partPct >= 0.20)) ? "BUY"
+              : (expRet <= -0.25 && (!flowGate || partPct >= 0.20)) ? "SHORT" : "SELL";
+            out.push({
+              id: `fade_${s.t}`, ticker: s.t, name: s.n, sector: s.s, inSpy: wSpy > 0,
+              driver: top, route: `Fade ${top}`, drivers: contribs.slice(0, 3),
+              price: s.p, r1: s.r1, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
+              deltaFlowM: fadeFlow, partPct, expRetPct: expRet,
+              lowRet: kyleImpactPct(fadeFlow, s.adv, s.vol, 0.5),
+              highRet: kyleImpactPct(fadeFlow, s.adv, s.vol, 1.2),
+              signal: sig,
+              horizonDays: 1, horizonTag: "1D Fade", stopMult: 0.8, timeStopTxt: "1D Close",
+              detail: `Contrarian fade of 1D ${top} flow (${fmtFlow(raw1d)} overshoot)`,
+              custom: false
+            });
+          }
+        } else if (shortEngine === "dip") {
+          const nonSpy = matrix.etfs.filter((e) => e.sym !== "SPY");
+          for (const s of matrix.stocks) {
+            const wSpy = s.w?.SPY || 0;
+            let netB = 0;
+            const contribs = [];
+            for (const e of nonSpy) {
+              const dw = (s.w?.[e.sym] || 0) - wSpy;
+              const f = Number(e.blend5_10 ?? e.ewma5d ?? 0);
+              if (dw && f) {
+                const c = f * dw;
+                netB += c;
+                if (Math.abs(c) >= 0.1) contribs.push({ sym: e.sym, val: c });
+              }
+            }
+            if (netB < 0.25) continue; // Long-only per 292d proof!
+            const l = lighterMap[s.t];
+            const liveR1 = (l?.idx && s.p > 0 && Math.abs((l.idx / s.p) - 1) >= 0.002) ? ((l.idx / s.p) - 1) : (s.r1 || 0);
+            const z1 = (s.vol > 0) ? (liveR1 / s.vol) : 0;
+            if (z1 > -0.25) continue; // Must be pulling back red!
+            contribs.sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
+            const top = contribs[0]?.sym || "";
+            const partPct = (netB / (s.adv * 5)) * 100;
+            const expRet = kyleImpactPct(netB, s.adv, s.vol, mult);
+            const sig = (expRet >= 0.30 && (!flowGate || partPct >= 0.15)) ? "BUY" : "SELL";
+            out.push({
+              id: `dip_${s.t}`, ticker: s.t, name: s.n, sector: s.s, inSpy: wSpy > 0,
+              driver: top, route: `Dip · ${top}`, drivers: contribs.slice(0, 3),
+              price: s.p, r1: liveR1, r5: s.r5, adv: s.adv, vol: s.vol, bS: s.bS ?? 1.0, bQ: s.bQ ?? 1.0, earn: s.earn || null,
+              deltaFlowM: netB, partPct, expRetPct: expRet,
+              lowRet: kyleImpactPct(netB, s.adv, s.vol, 0.7),
+              highRet: kyleImpactPct(netB, s.adv, s.vol, 2.0),
+              signal: sig,
+              horizonDays: 2, horizonTag: "2D Dip", stopMult: 0.9, timeStopTxt: "2D Time Stop",
+              detail: `5D/10D inflow (${fmtFlow(netB)}) + 1D pullback (${(liveR1 * 100).toFixed(1)}%, z1=${z1.toFixed(2)}σ)`,
+              custom: false
+            });
+          }
+        }
+        return out;
+      } else if (mode === "twosided") {
         const defFunds = ["XLP", "XLU", "XLV"];
         const waveM = Math.max(500, ((matrix.flow_summary || {})[hm.grossKey] || 2000) * 0.25);
         for (const s of matrix.stocks) {
@@ -1529,20 +1780,28 @@
 
       if (lighterOnly) {
         all = all.filter((x) => Boolean(lighterMap[x.ticker]));
+        if (tightOnly) {
+          all = all.filter((x) => {
+            const l = lighterMap[x.ticker];
+            return l && l.sprBps != null && l.sprBps <= 5.0;
+          });
+        }
       } else {
         if (sp500Only) all = all.filter((x) => x.custom || x.inSpy);
         if (liquidOnly) all = all.filter((x) => x.custom || x.adv >= 250);
       }
 
       // Attach timing, earnings proximity, Lighter execution metrics, and Risk-Adjusted IR Score
-      const hSqrt = Math.sqrt(hm.days);
       for (const a of all) {
+        const effDays = a.horizonDays || hm.days;
+        const effHm = a.horizonDays ? { days: effDays, calDays: effDays === 1 ? 1 : 3, short: a.horizonTag || hm.short } : hm;
+        a.effHm = effHm;
         a.timing = timingStatus(a.signal, a.r5, a.vol);
         a.lighter = lighterMap[a.ticker] || null;
-        a.lExec = lighterExec(a, hm);
+        a.lExec = lighterExec(a, effHm);
         a.earnDays = daysUntilEarn(a.earn);
         a.earnSoon = a.earnDays != null && a.earnDays >= 0 && a.earnDays <= 7;
-        const hVolPct = (a.vol || 0.02) * hSqrt * 100;
+        const hVolPct = (a.vol || 0.02) * Math.sqrt(effDays) * 100;
         const effectiveEdge = (lighterOnly && a.lExec) ? a.lExec.netEdgePct : Math.abs(a.expRetPct);
         a.ir = hVolPct > 0 ? (effectiveEdge / hVolPct) : 0;
         a.signedIr = (a.expRetPct >= 0 ? 1 : -1) * a.ir;
@@ -1597,9 +1856,15 @@
         const hSym = lighterHedge.toUpperCase();
         const betaKey = hSym === "SPY" ? "bS" : "bQ";
         const hInfo = lighterHedges[hSym] || { mark: hSym === "SPY" ? 727.9 : 676.9, lev: hSym === "SPY" ? 50 : 30, sprBps: 0.4, oiM: 20 };
-        // Pick up to top 3 deep-book, non-rich-basis, no-imminent-earnings IR-ranked BUYs
-        const cleanBuys = bBuys.filter((x) => !x.lExec?.isThin && !x.lExec?.badBasis);
-        const legs = (cleanBuys.length ? cleanBuys : bBuys).slice(0, 3);
+        const isSelloffRebal = mode === "short" && shortEngine === "rebal" && bBuys.length === 0 && bShorts.length > 0;
+        const candList = isSelloffRebal ? bShorts : bBuys;
+        const legSide = isSelloffRebal ? -1 : 1;
+        const legVerb = isSelloffRebal ? "SHORT" : "LONG";
+        const hedgeVerb = isSelloffRebal ? "LONG" : "SHORT";
+        const bannerHm = candList[0]?.effHm || hm;
+        // Pick up to top 3 deep-book, non-rich-basis, no-imminent-earnings IR-ranked legs
+        const cleanLegs = candList.filter((x) => !x.lExec?.isThin && !x.lExec?.badBasis);
+        const legs = (cleanLegs.length ? cleanLegs : candList).slice(0, 3);
         if (legs.length > 0) {
           const invSum = legs.reduce((acc, x) => acc + (x.vol > 0 ? 1 / x.vol : 1), 0);
           const legDesc = [];
@@ -1613,43 +1878,43 @@
             const usd = tradeSize * w;
             const px = x.lighter?.mark || x.price || 100;
             const sh = Math.max(1, Math.round(usd / px));
-            const net = x.lExec ? x.lExec.netEdgePct : x.expRetPct;
+            const net = x.lExec ? x.lExec.netEdgePct : Math.abs(x.expRetPct);
             wAvgNet += w * net;
             basketBeta += w * (x[betaKey] ?? 1.0);
             basketVol += w * (x.vol || 0.02);
             legDesc.push(`${x.ticker} ${Math.round(w * 100)}% (${sh} sh)`);
-            ticketLegs.push(`LONG ${x.ticker} $${Math.round(usd)} (${sh} sh @ ~$${px.toFixed(2)}, ${Math.round(w * 100)}%, β=${(x[betaKey] ?? 1.0).toFixed(2)})`);
-            trackedLegs.push({ ticker: x.ticker, side: 1, usd: Math.round(usd), entryPx: px });
+            ticketLegs.push(`${legVerb} ${x.ticker} $${Math.round(usd)} (${sh} sh @ ~$${px.toFixed(2)}, ${Math.round(w * 100)}%, β=${(x[betaKey] ?? 1.0).toFixed(2)})`);
+            trackedLegs.push({ ticker: x.ticker, side: legSide, usd: Math.round(usd), entryPx: px });
           }
           // True beta-neutral hedge notional = tradeSize * basketBeta
           const hedgeUsd = tradeSize * basketBeta;
-          const hPeriods = (hm.calDays || hm.days) * 3;
-          const hFund = Number(hInfo.fr8h || 3.2e-5) * hPeriods * 100 * basketBeta;
+          const hPeriods = (bannerHm.calDays || bannerHm.days) * 3;
+          const hFund = legSide * Number(hInfo.fr8h || 3.2e-5) * hPeriods * 100 * basketBeta;
           const hSpr = (Number(hInfo.sprBps || 0.4) / 100) * basketBeta;
           const hNetAlpha = wAvgNet + hFund - hSpr;
           const hSh = (hedgeUsd / hInfo.mark).toFixed(1);
           const estPnl = tradeSize * (hNetAlpha / 100);
-          trackedLegs.push({ ticker: hSym, side: -1, usd: Math.round(hedgeUsd), entryPx: hInfo.mark });
-          document.getElementById("pair-kicker").textContent = `β-Neutral ${hSym} Basket · ${hm.short}`;
-          document.getElementById("pair-title").textContent = `LONG ${legs.map((x) => x.ticker).join(" + ")} / SHORT ${hSym}`;
+          trackedLegs.push({ ticker: hSym, side: -legSide, usd: Math.round(hedgeUsd), entryPx: hInfo.mark });
+          document.getElementById("pair-kicker").textContent = `β-Neutral ${hSym} Basket · ${bannerHm.short}`;
+          document.getElementById("pair-title").textContent = `${legVerb} ${legs.map((x) => x.ticker).join(" + ")} / ${hedgeVerb} ${hSym}`;
           document.getElementById("pair-desc").textContent =
-            `$${(tradeSize / 1000).toFixed(0)}k Vol-Parity: ${legDesc.join(" · ")} vs Short $${(hedgeUsd / 1000).toFixed(1)}k ${hSym} (${hSh} sh · β=${basketBeta.toFixed(2)}, ${hInfo.lev}×) · Net Est. ${fmtUsd(estPnl)}`;
+            `$${(tradeSize / 1000).toFixed(0)}k Vol-Parity: ${legDesc.join(" · ")} vs ${isSelloffRebal ? "Long" : "Short"} $${(hedgeUsd / 1000).toFixed(1)}k ${hSym} (${hSh} sh · β=${basketBeta.toFixed(2)}, ${hInfo.lev}×) · Net Est. ${fmtUsd(estPnl)}`;
           document.getElementById("pair-val").textContent = fmtRet(hNetAlpha);
           hedgeBtn.href = `https://app.lighter.xyz/trade/${hSym}`;
-          hedgeBtn.textContent = `Short ${hSym} ↗`;
+          hedgeBtn.textContent = `${isSelloffRebal ? "Long" : "Short"} ${hSym} ↗`;
           hedgeBtn.hidden = false;
           copyPairBtn.textContent = "Copy Basket";
           trackPairBtn.textContent = "+ Track Basket";
-          currentPairText = `[LIGHTER β-NEUTRAL ${hSym} BASKET | ${hm.short}] ${ticketLegs.join(" + ")} | HEDGE: SHORT ${hSym} $${Math.round(hedgeUsd)} (${hSh} sh @ ~$${hInfo.mark.toFixed(2)}, β=${basketBeta.toFixed(2)}, ${hInfo.lev}x) | Net Alpha Est: ${fmtRet(hNetAlpha)} (${fmtUsd(estPnl)})`;
+          currentPairText = `[LIGHTER β-NEUTRAL ${hSym} BASKET | ${bannerHm.short}] ${ticketLegs.join(" + ")} | HEDGE: ${hedgeVerb} ${hSym} $${Math.round(hedgeUsd)} (${hSh} sh @ ~$${hInfo.mark.toFixed(2)}, β=${basketBeta.toFixed(2)}, ${hInfo.lev}x) | Net Alpha Est: ${fmtRet(hNetAlpha)} (${fmtUsd(estPnl)})`;
           currentBannerTrade = {
             id: "tr_" + Date.now(),
             ts: new Date().toISOString(),
-            label: `LONG ${legs.map((x) => x.ticker).join("+")} / SHORT ${hSym}`,
+            label: `${legVerb} ${legs.map((x) => x.ticker).join("+")} / ${hedgeVerb} ${hSym}`,
             kind: "basket",
-            horizonDays: hm.days,
+            horizonDays: bannerHm.days,
             notional: tradeSize,
             expRetPct: Math.round(hNetAlpha * 100) / 100,
-            stopPct: Math.round(1.5 * basketVol * Math.sqrt(hm.days) * 100 * 10) / 10,
+            stopPct: Math.round((legs[0]?.stopMult || 1.5) * basketVol * Math.sqrt(bannerHm.days) * 100 * 10) / 10,
             legs: trackedLegs
           };
           banner.style.display = "flex";
@@ -1782,7 +2047,11 @@
         const earnBadge = a.earnSoon
           ? `<span class="tag chased" title="Upcoming earnings on ${a.earn} (${a.earnDays}d away) — elevated gap risk">Earn ${fmtShortDate(a.earn)}</span>`
           : "";
-        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}${thinBadge}${basisBadge}${earnBadge}`;
+        const effHm = a.effHm || hm;
+        const imbBadge = (mode === "short" && lighterOnly && lExec?.l2ImbPct != null && Math.abs(lExec.l2ImbPct) >= 35)
+          ? `<span class="tag ${lExec.l2ImbPct > 0 ? "fresh" : "stop"}" title="Top-5 Lighter L2 orderbook imbalance: Bid $${a.lighter.bidK}k vs Ask $${a.lighter.askK}k">${lExec.l2ImbPct > 0 ? "Bids" : "Asks"} ${lExec.l2ImbPct > 0 ? "+" : ""}${Math.round(lExec.l2ImbPct)}%</span>`
+          : "";
+        top.innerHTML = `<span class="ticker">${a.ticker}</span><span class="company">${a.name}</span><span class="tag">${a.route}</span>${timingBadge}${lighterBadge}${imbBadge}${thinBadge}${basisBadge}${earnBadge}`;
 
         const meta = document.createElement("div");
         meta.className = "meta-line";
@@ -1797,13 +2066,13 @@
         const r5Part = a.price
           ? `<span>5d <span class="${r5Pct >= 0 ? "up" : "dn"}">${r5Pct >= 0 ? "+" : ""}${r5Pct.toFixed(1)}%</span></span>`
           : "";
-        meta.innerHTML = `${pxPart}<span>${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${hm.days}d ADV)</span>${todayPart}${r5Part}`;
+        meta.innerHTML = `${pxPart}<span>${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${effHm.days}d ADV)</span>${todayPart}${r5Part}`;
         info.append(top, meta);
 
         const ret = document.createElement("div");
         ret.className = "ret-box";
         const retCls = a.signal === "BUY" ? "pos" : a.signal === "SHORT" ? "neg" : "flat";
-        ret.innerHTML = `<div class="ret-val ${retCls}">${fmtRet(a.expRetPct)}</div><div class="ret-sub">${hm.short} · IR ${a.ir.toFixed(2)} · ${conviction(a.partPct)}</div>`;
+        ret.innerHTML = `<div class="ret-val ${retCls}">${fmtRet(a.expRetPct)}</div><div class="ret-sub">${effHm.short} · IR ${a.ir.toFixed(2)} · ${conviction(a.partPct)}</div>`;
 
         const acts = document.createElement("div");
         acts.className = "card-actions";
@@ -1814,7 +2083,7 @@
         copyBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           const pxTxt = a.price ? ` | $${a.price.toFixed(2)}→$${(a.price * (1 + a.expRetPct / 100)).toFixed(2)}` : "";
-          const line = `[${a.signal} | ${hm.short}] ${a.ticker} (${a.route}) | E[r]: ${fmtRet(a.expRetPct)}${pxTxt} | Flow: ${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${hm.days}d ADV)`;
+          const line = `[${a.signal} | ${effHm.short}] ${a.ticker} (${a.route}) | E[r]: ${fmtRet(a.expRetPct)}${pxTxt} | Flow: ${fmtFlow(a.deltaFlowM)} (${a.partPct.toFixed(2)}% ${effHm.days}d ADV)`;
           navigator.clipboard?.writeText(line).then(() => showToast(`Copied ${a.signal} ${a.ticker}`));
         });
         acts.append(copyBtn);
@@ -1838,16 +2107,20 @@
           drvHtml = `<div class="drv-list"><span style="color:var(--dim)">${unanimous ? "Unanimous:" : "Mixed:"}</span>${chips}</div>`;
         }
         const refPx = (lighterOnly && a.lighter?.mark) ? a.lighter.mark : a.price;
-        const stopPct = 1.5 * (a.vol || 0.02) * Math.sqrt(hm.days);
+        const stopMult = a.stopMult || 1.5;
+        const stopPct = stopMult * (a.vol || 0.02) * Math.sqrt(effHm.days);
         const stopPx = refPx ? (a.expRetPct >= 0 ? refPx * (1 - stopPct) : refPx * (1 + stopPct)) : null;
         const riskPlan = stopPx
-          ? `<span>Risk Plan: <strong>Stop ${a.expRetPct >= 0 ? "−" : "+"}${(stopPct * 100).toFixed(1)}% ($${stopPx.toFixed(2)})</strong> · Time Stop ${hm.days}d</span>`
+          ? `<span>Risk Plan: <strong>Stop ${a.expRetPct >= 0 ? "−" : "+"}${(stopPct * 100).toFixed(1)}% ($${stopPx.toFixed(2)})</strong> · ${a.timeStopTxt || `Time Stop ${effHm.days}d`}</span>`
+          : "";
+        const imbTxt = (lExec?.l2ImbPct != null)
+          ? ` (<span style="color:${lExec.l2ImbPct >= 0 ? "var(--buy)" : "var(--short)"}">Imb ${lExec.l2ImbPct >= 0 ? "+" : ""}${Math.round(lExec.l2ImbPct)}%</span>)`
           : "";
         const lighterInfo = (a.lighter && lExec)
           ? `<span>Lighter: <strong>$${a.lighter.mark.toFixed(2)}</strong> (${lExec.basisPct >= 0 ? "+" : ""}${lExec.basisPct.toFixed(2)}% vs ${lExec.hasIdx ? "index" : "close"})` +
             `${(lExec.hasIdx && Math.abs(lExec.intradayPct || 0) >= 0.15) ? ` · Idx $${a.lighter.idx.toFixed(2)}` : ""} · ${a.lighter.lev}×` +
             `${a.lighter.sprBps != null ? ` · Spr ${a.lighter.sprBps} bps` : ""}` +
-            `${a.lighter.bidK != null ? ` · L2 $${a.lighter.bidK}k/$${a.lighter.askK}k` : ""}` +
+            `${a.lighter.bidK != null ? ` · L2 $${a.lighter.bidK}k/$${a.lighter.askK}k${imbTxt}` : ""}` +
             ` · Fund ${fmtRet(lExec.fundCarryPct)} (${lExec.frApr.toFixed(1)}% APR)` +
             ` · <strong style="color:${lExec.netEdgePct > 0 ? "var(--buy)" : "var(--short)"}">Net Edge ${fmtRet(lExec.netEdgePct)}</strong>` +
             ` · OI $${a.lighter.oiM.toFixed(2)}M</span>`
@@ -1885,7 +2158,7 @@
           ticketBtn.addEventListener("click", () => {
             const side = a.expRetPct >= 0 ? "LONG" : "SHORT";
             const sh = (tradeSize / a.lighter.mark).toFixed(2);
-            const ticket = `LIGHTER ${side} ${a.ticker} | $${tradeSize.toLocaleString("en-US")} (${sh} sh @ ~$${a.lighter.mark.toFixed(2)}, up to ${a.lighter.lev}x) | ${hm.short} Flow E[r]: ${fmtRet(a.expRetPct)} | ${hm.calDays}d Fund: ${fmtRet(lExec.fundCarryPct)} (${lExec.frApr.toFixed(1)}% APR) | Spr: ${a.lighter.sprBps ?? "?"} bps | Net Edge: ${fmtRet(lExec.netEdgePct)}${lExec.isThin ? " [THIN BOOK - USE LIMIT]" : ""}`;
+            const ticket = `LIGHTER ${side} ${a.ticker} | $${tradeSize.toLocaleString("en-US")} (${sh} sh @ ~$${a.lighter.mark.toFixed(2)}, up to ${a.lighter.lev}x) | ${effHm.short} Flow E[r]: ${fmtRet(a.expRetPct)} | ${effHm.calDays}d Fund: ${fmtRet(lExec.fundCarryPct)} (${lExec.frApr.toFixed(1)}% APR) | Spr: ${a.lighter.sprBps ?? "?"} bps | Net Edge: ${fmtRet(lExec.netEdgePct)}${lExec.isThin ? " [THIN BOOK - USE LIMIT]" : ""}`;
             navigator.clipboard?.writeText(ticket).then(() => showToast(`Copied Lighter ${side} ${a.ticker} ticket`));
           });
           detBtns.append(ticketBtn);
@@ -1903,7 +2176,7 @@
               ts: new Date().toISOString(),
               label: `${sideLbl} ${a.ticker}`,
               kind: "single",
-              horizonDays: hm.days,
+              horizonDays: effHm.days,
               notional: tradeSize,
               expRetPct: Math.round(Math.abs(a.expRetPct) * 100) / 100,
               stopPct: Math.round(stopPct * 1000) / 10,
@@ -1912,7 +2185,7 @@
           });
           detBtns.append(trBtn);
         }
-        if (!a.custom && a.driver && mode !== "pair") {
+        if (!a.custom && a.driver && mode !== "pair" && matrix.etfs.some((e) => e.sym === a.driver)) {
           const drill = document.createElement("button");
           drill.type = "button";
           drill.className = "icon-btn";
@@ -1984,6 +2257,22 @@
 
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => { mode = btn.dataset.mode; visibleLimit = 12; render(); });
+    });
+
+    document.querySelectorAll("[data-short-eng]").forEach((btn) => {
+      btn.addEventListener("click", () => { shortEngine = btn.dataset.shortEng; visibleLimit = 12; render(); });
+    });
+
+    rebalSliderEl.addEventListener("input", () => { rebalLive = false; render(); });
+    document.getElementById("btn-rebal-dn").addEventListener("click", () => { rebalLive = false; rebalSliderEl.value = "-2"; render(); });
+    document.getElementById("btn-rebal-up").addEventListener("click", () => { rebalLive = false; rebalSliderEl.value = "2"; render(); });
+    document.getElementById("btn-rebal-live").addEventListener("click", () => { rebalLive = true; syncLighterLive(true); render(); });
+
+    document.getElementById("btn-tight").addEventListener("click", () => {
+      tightOnly = !tightOnly;
+      visibleLimit = 12;
+      render();
+      showToast(tightOnly ? "Filtered to tight Lighter books (≤5 bps)" : "Showing all Lighter books");
     });
 
     document.querySelectorAll("[data-horizon]").forEach((btn) => {
@@ -2072,6 +2361,9 @@
       url.searchParams.set("size", String(tradeSize));
       url.searchParams.set("fresh", freshOnly ? "1" : "0");
       url.searchParams.set("lighter", lighterOnly ? "1" : "0");
+      url.searchParams.set("tight", tightOnly ? "1" : "0");
+      if (mode === "short") url.searchParams.set("eng", shortEngine);
+      else url.searchParams.delete("eng");
       url.searchParams.set("sp500", sp500Only ? "1" : "0");
       url.searchParams.set("liq", liquidOnly ? "1" : "0");
       url.searchParams.set("gate", flowGate ? "1" : "0");
@@ -2139,8 +2431,8 @@
     document.getElementById("btn-reset").addEventListener("click", () => {
       customItems = [];
       saveCustom();
-      mode = "auto"; horizon = "blend5_10"; fromFund = "SPY"; toFund = "XSD";
-      pairAutoT = true; mult = 1.2; rankBy = "ir"; lighterHedge = "spy"; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; sp500Only = true; liquidOnly = true; flowGate = true; skipEarnings = true;
+      mode = "auto"; shortEngine = "rebal"; rebalLive = true; rebalSliderEl.value = "2"; horizon = "blend5_10"; fromFund = "SPY"; toFund = "XSD";
+      pairAutoT = true; mult = 1.2; rankBy = "ir"; lighterHedge = "spy"; tradeSize = 10000; filter = "ALL"; freshOnly = false; lighterOnly = false; tightOnly = false; sp500Only = true; liquidOnly = true; flowGate = true; skipEarnings = true;
       savePrefs();
       visibleLimit = 12; expandedIds.clear(); searchEl.value = "";
       history.replaceState(null, "", location.pathname);
@@ -2156,6 +2448,7 @@
       else if (k === "3") { horizon = "flow5d"; render(); }
       else if (k === "4") { horizon = "flow20d"; render(); }
       else if (k === "5") { horizon = "flow1d"; render(); }
+      else if (k === "t") { mode = mode === "short" ? "auto" : "short"; visibleLimit = 12; render(); }
       else if (k === "f" && mode === "pair") { document.getElementById("btn-flip").click(); }
       else if (k === "l") { document.getElementById("btn-lighter").click(); }
       else if (k === "a") { filter = "ALL"; render(); }

@@ -15,6 +15,7 @@ Sources:
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import csv
 from datetime import datetime, timezone
 import io
 import json
@@ -68,6 +69,29 @@ LIGHTER_DETAILS_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetai
 LIGHTER_FUNDING_URL = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates"
 LIGHTER_BOOK_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookOrders?market_id={mid}&limit=5"
 TV_SCAN_URL = "https://scanner.tradingview.com/america/scan"
+INVESCO_QQQ_URL = "https://dng-api.invesco.com/cache/v1/accounts/en_US/shareclasses/46090E103/holdings/fund?idType=cusip&productType=ETF"
+DIREXION_URL = "https://www.direxion.com/holdings/{sym}.csv"
+PROSHARES_URL = "https://accounts.profunds.com/etfdata/ByFund/{sym}-psdlyhld.csv"
+
+DIREXION_LEV_FUNDS = [
+    ("SOXL", 3, "SEMI"), ("SOXS", -3, "SEMI"),
+    ("TECL", 3, "TECH"), ("TECS", -3, "TECH"),
+    ("TNA", 3, "IWM"), ("TZA", -3, "IWM"),
+    ("TSLL", 2, "TSLA"), ("TSLS", -1, "TSLA"),
+    ("MUU", 2, "MU"),
+    ("NVDU", 2, "NVDA"), ("NVDD", -1, "NVDA"),
+    ("PLTU", 2, "PLTR"), ("PLTD", -1, "PLTR"),
+    ("AMZU", 2, "AMZN"), ("GGLL", 2, "GOOGL"),
+    ("MSFU", 2, "MSFT"), ("AAPU", 2, "AAPL"),
+    ("METU", 2, "META"), ("AVL", 2, "AVGO"),
+    ("NFXL", 2, "NFLX"), ("TSMX", 2, "TSM"),
+]
+
+PROSHARES_LEV_FUNDS = [
+    ("TQQQ", 3, "QQQ"), ("SQQQ", -3, "QQQ"), ("QLD", 2, "QQQ"),
+    ("UPRO", 3, "SPY"), ("SPXU", -3, "SPY"), ("SSO", 2, "SPY"),
+    ("USD", 2, "SEMI"),
+]
 
 
 def http_get(url: str, timeout: int = 20) -> bytes:
@@ -356,7 +380,191 @@ def fetch_tv_earnings_and_beta() -> dict[str, tuple[str | None, float | None]]:
     return out
 
 
-def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dict]:
+def fetch_leveraged_rebalance() -> tuple[dict, dict[str, str]]:
+    """Fetch official Direxion/ProShares leveraged ETF AUMs and QQQ/SOXL/TECL weights.
+
+    Computes exact end-of-day mechanical rebalance dollars per +1% underlying move:
+        Delta_MOC_per_1pct = AUM * L * (L - 1) * 0.01
+    Note: both bull (+3x -> +6) and bear (-3x -> +12) rebalance in the SAME direction
+    as the underlying's intraday return.
+    """
+    extra_names: dict[str, str] = {}
+    asof = ""
+    pools: dict[str, dict] = {
+        "QQQ": {"aumM": 0.0, "per1PctM": 0.0, "etfs": [], "proxy": "QQQ"},
+        "SEMI": {"aumM": 0.0, "per1PctM": 0.0, "etfs": [], "proxy": "SOXL"},
+        "SPY": {"aumM": 0.0, "per1PctM": 0.0, "etfs": [], "proxy": "SPY"},
+        "TECH": {"aumM": 0.0, "per1PctM": 0.0, "etfs": [], "proxy": "XLK"},
+        "IWM": {"aumM": 0.0, "per1PctM": 0.0, "etfs": [], "proxy": "IWM"},
+    }
+    single: dict[str, dict] = {}
+    weights: dict[str, dict[str, float]] = {}
+
+    def parse_direxion(item: tuple[str, int, str]):
+        sym, lev, target = item
+        try:
+            text = http_get(DIREXION_URL.format(sym=sym), timeout=12).decode("utf-8", "ignore")
+            lines = text.splitlines()
+            hdr_i = next((i for i, l in enumerate(lines[:10]) if "HoldingsPercent" in l), None)
+            if hdr_i is None:
+                return sym, lev, target, 0.0, {}, "", {}
+            aum_ests: list[float] = []
+            w_raw: dict[str, float] = {}
+            nms: dict[str, str] = {}
+            dt_str = ""
+            for row in csv.DictReader(lines[hdr_i:]):
+                if not dt_str and row.get("TradeDate"):
+                    try:
+                        dt_str = datetime.strptime(row["TradeDate"].split()[0], "%m/%d/%Y").strftime("%Y-%m-%d")
+                    except Exception:
+                        pass
+                try:
+                    mv = float(row.get("MarketValue") or 0)
+                    hp = float(row.get("HoldingsPercent") or 0)
+                    if abs(mv) > 1e6 and abs(hp) > 1.0:
+                        aum_ests.append(abs(mv) / (abs(hp) / 100.0))
+                    tk = normalize_ticker(row.get("StockTicker") or "")
+                    if tk and re.fullmatch(r"[A-Z][A-Z0-9\-]{0,6}", tk) and hp > 0:
+                        w_raw[tk] = w_raw.get(tk, 0.0) + hp
+                        if row.get("SecurityDescription"):
+                            nms[tk] = row["SecurityDescription"].strip().title()
+                except Exception:
+                    continue
+            aum_m = (sorted(aum_ests)[len(aum_ests) // 2] / 1e6) if aum_ests else 0.0
+            wsum = sum(w_raw.values())
+            w_norm = {k: round(v / wsum, 5) for k, v in w_raw.items()} if (wsum > 0 and target in ("SEMI", "TECH")) else {}
+            return sym, lev, target, round(aum_m, 1), w_norm, dt_str, nms
+        except Exception:
+            return sym, lev, target, 0.0, {}, "", {}
+
+    def parse_proshares(item: tuple[str, int, str]):
+        sym, lev, target = item
+        try:
+            text = http_get(PROSHARES_URL.format(sym=sym), timeout=12).decode("utf-8", "ignore")
+            lines = text.splitlines()
+            dt_str = ""
+            for l in lines[:4]:
+                m = re.search(r"AS OF\s+(\d{1,2}/\d{1,2}/\d{4})", l, re.I)
+                if m:
+                    try:
+                        dt_str = datetime.strptime(m.group(1), "%m/%d/%Y").strftime("%Y-%m-%d")
+                    except Exception:
+                        pass
+            hdr_i = next((i for i, l in enumerate(lines[:10]) if "Exposure Value" in l), None)
+            if hdr_i is None:
+                return sym, lev, target, 0.0, dt_str
+            exp_sum = 0.0
+            mv_sum = 0.0
+            for row in csv.DictReader(lines[hdr_i:]):
+                desc = (row.get(" Security Description") or row.get("Security Description") or "").upper()
+                ev_s = (row.get(" Exposure Value (Notional + G/L)") or row.get("Exposure Value (Notional + G/L)") or "").strip()
+                mv_s = (row.get(" Market Value") or row.get("Market Value") or "").strip()
+                if any(x in desc for x in ("TREASURY", "CASH", "REPO", "GOVERNMENT", "MONEY MARKET", "NET OTHER")):
+                    if mv_s:
+                        try:
+                            mv_sum += float(mv_s)
+                        except Exception:
+                            pass
+                    continue
+                if ev_s:
+                    try:
+                        exp_sum += abs(float(ev_s))
+                    except Exception:
+                        pass
+                if mv_s:
+                    try:
+                        mv_sum += float(mv_s)
+                    except Exception:
+                        pass
+            aum_m = (exp_sum / abs(lev)) / 1e6 if exp_sum > 0 else (mv_sum / 1e6)
+            return sym, lev, target, round(aum_m, 1), dt_str
+        except Exception:
+            return sym, lev, target, 0.0, ""
+
+    def fetch_qqq_weights():
+        try:
+            q = json.loads(http_get(INVESCO_QQQ_URL, timeout=12))
+            dt_str = q.get("effectiveDate") or ""
+            qw: dict[str, float] = {}
+            nms: dict[str, str] = {}
+            for h in q.get("holdings") or []:
+                if h.get("securityTypeCode") not in ("COM", "ADR"):
+                    continue
+                tk = normalize_ticker(h.get("ticker") or "")
+                wt = float(h.get("percentageOfTotalNetAssets") or 0) / 100.0
+                if tk and re.fullmatch(r"[A-Z][A-Z0-9\-]{0,6}", tk) and wt > 0:
+                    qw[tk] = round(qw.get(tk, 0.0) + wt, 5)
+                    if h.get("issuerName"):
+                        nms[tk] = str(h["issuerName"]).strip()
+            return qw, dt_str, nms
+        except Exception:
+            return {}, "", {}
+
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        f_dir = [ex.submit(parse_direxion, item) for item in DIREXION_LEV_FUNDS]
+        f_pro = [ex.submit(parse_proshares, item) for item in PROSHARES_LEV_FUNDS]
+        f_qqq = ex.submit(fetch_qqq_weights)
+
+        for fut in f_dir:
+            sym, lev, target, aum_m, w_norm, dt_str, nms = fut.result()
+            if dt_str and dt_str > asof:
+                asof = dt_str
+            extra_names.update(nms)
+            if aum_m <= 0:
+                continue
+            per1 = aum_m * lev * (lev - 1) * 0.01
+            if target in pools:
+                pools[target]["aumM"] += aum_m
+                pools[target]["per1PctM"] += per1
+                pools[target]["etfs"].append(sym)
+                if w_norm and target not in weights:
+                    weights[target] = w_norm
+            else:
+                rec = single.setdefault(target, {"aumM": 0.0, "per1PctM": 0.0, "etfs": []})
+                rec["aumM"] += aum_m
+                rec["per1PctM"] += per1
+                rec["etfs"].append(sym)
+
+        for fut in f_pro:
+            sym, lev, target, aum_m, dt_str = fut.result()
+            if dt_str and dt_str > asof:
+                asof = dt_str
+            if aum_m <= 0:
+                continue
+            per1 = aum_m * lev * (lev - 1) * 0.01
+            if target in pools:
+                pools[target]["aumM"] += aum_m
+                pools[target]["per1PctM"] += per1
+                pools[target]["etfs"].append(sym)
+
+        qw, q_dt, q_nms = f_qqq.result()
+        if qw:
+            weights["QQQ"] = qw
+            extra_names.update(q_nms)
+            if q_dt and q_dt > asof:
+                asof = q_dt
+
+    clean_pools = {
+        k: {
+            "aumB": round(v["aumM"] / 1000.0, 2),
+            "per1PctM": round(v["per1PctM"], 1),
+            "etfs": v["etfs"],
+            "proxy": v["proxy"],
+        }
+        for k, v in pools.items()
+        if v["per1PctM"] > 0
+    }
+    clean_single = {
+        k: {"aumM": round(v["aumM"], 1), "per1PctM": round(v["per1PctM"], 1), "etfs": v["etfs"]}
+        for k, v in single.items()
+        if v["per1PctM"] >= 1.0
+    }
+    tot_per1 = sum(v["per1PctM"] for v in clean_pools.values()) + sum(v["per1PctM"] for v in clean_single.values())
+    print(f"Fetched {sum(len(v['etfs']) for v in clean_pools.values()) + sum(len(v['etfs']) for v in clean_single.values())} leveraged ETFs: ${tot_per1:.0f}M total MOC rebalance per +1% move (as of {asof})")
+    return {"asof": asof, "pools": clean_pools, "single": clean_single, "weights": weights}, extra_names
+
+
+def fetch_lighter_equities(stocks_out: list[dict], mkt: dict | None = None) -> tuple[dict, list[str], dict]:
     """Fetch active, openable Lighter equity perps + SPY/QQQ hedges, funding rates & L2 depth.
 
     Price-parity check (0.75 <= mark_price / equity_price <= 1.33) prevents
@@ -392,11 +600,13 @@ def fetch_lighter_equities(stocks_out: list[dict]) -> tuple[dict, list[str], dic
             fr8h = funding_by_mid.get(mid, float(o.get("base_interest_rate") or 0.0032) / 100.0)
 
             if sym in ("SPY", "QQQ", "IWM", "SOXL") and not cfg.get("force_reduce_only") and lp > 0:
+                prev_c = (mkt or {}).get(sym, {}).get("price")
                 hedges[sym] = {
                     "id": mid,
                     "lev": round(10000 / imf) if imf > 0 else 20,
                     "mark": round(lp, 2),
                     "idx": round(ip, 2),
+                    "prevClose": round(float(prev_c), 2) if prev_c else round(ip, 2),
                     "volM": round(float(o.get("daily_quote_token_volume") or 0.0) / 1e6, 2),
                     "oiM": round(float(o.get("open_interest_usd") or 0.0) / 1e6, 2),
                     "fr8h": round(fr8h, 7),
@@ -504,8 +714,15 @@ def main() -> int:
         for t, sec in fr["sectors"].items():
             ticker_sectors.setdefault(t, sec)
 
-    # Fetch live ETF stats + QQQ benchmark + stock ADV/price/vol concurrently
-    fetch_syms = sorted(all_tickers | set(ordered_funds) | {"QQQ"})
+    rebalance_data, lev_names = fetch_leveraged_rebalance()
+    for wdict in (rebalance_data.get("weights") or {}).values():
+        all_tickers.update(wdict.keys())
+    all_tickers.update((rebalance_data.get("single") or {}).keys())
+    for t, nm in lev_names.items():
+        ticker_names.setdefault(t, nm)
+
+    # Fetch live ETF stats + SPY/QQQ/IWM/SOXL benchmarks + stock ADV/price/vol concurrently
+    fetch_syms = sorted(all_tickers | set(ordered_funds) | {"QQQ", "IWM", "SOXL"})
     print(f"Fetching Yahoo Finance 20d ADV, price, volatility & beta for {len(fetch_syms)} symbols...")
     mkt: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=16) as ex:
@@ -572,7 +789,8 @@ def main() -> int:
                 w_map[sym] = w
                 if not inferred_sector and sym in sector_etf_labels:
                     inferred_sector = sector_etf_labels[sym]
-        if not w_map:
+        in_rebal = any(t in wdict for wdict in (rebalance_data.get("weights") or {}).values()) or t in (rebalance_data.get("single") or {})
+        if not w_map and not in_rebal:
             continue
         b_spy = compute_ols_beta(st.get("retMap") or {}, spy_rets)
         b_qqq = compute_ols_beta(st.get("retMap") or {}, qqq_rets)
@@ -617,7 +835,7 @@ def main() -> int:
         "spy20d": nav_results.get("SPY", {}).get("flow20d", 0.0),
     }
 
-    lighter_map, lighter_ro, lighter_hedges = fetch_lighter_equities(stocks_out)
+    lighter_map, lighter_ro, lighter_hedges = fetch_lighter_equities(stocks_out, mkt)
 
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -625,6 +843,7 @@ def main() -> int:
         "flows_asof": flows_asof,
         "market_asof": market_asof,
         "flow_summary": flow_summary,
+        "rebalance": rebalance_data,
         "lighter": lighter_map,
         "lighter_hedges": lighter_hedges,
         "lighter_reduce_only": lighter_ro,
