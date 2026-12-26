@@ -1051,7 +1051,8 @@
         return (x && x.idx > 0 && x.prevClose > 0) ? ((x.idx / x.prevClose) - 1) * 100 : null;
       };
       const lSpy = liveRet("SPY"), lQqq = liveRet("QQQ"), lIwm = liveRet("IWM"), lSoxl = liveRet("SOXL");
-      const liveActive = rebalLive && ((lSpy != null && Math.abs(lSpy) >= 0.25) || (lQqq != null && Math.abs(lQqq) >= 0.25));
+      const mktOpen = ["open", "mid", "moc"].includes(getMarketClockET().state);
+      const liveActive = mktOpen && rebalLive && ((lSpy != null && Math.abs(lSpy) >= 0.25) || (lQqq != null && Math.abs(lQqq) >= 0.25));
       if (liveActive) {
         const rSpy = lSpy ?? 0, rQqq = lQqq ?? rSpy, rIwm = lIwm ?? rSpy;
         return { isLive: true, SPY: rSpy, QQQ: rQqq, IWM: rIwm, SEMI: lSoxl != null ? (lSoxl / 3.0) : rQqq, TECH: 0.5 * rQqq + 0.5 * rSpy, scen: rQqq };
@@ -1922,7 +1923,7 @@
       nBtn.textContent = `Neutral (${neutrals.length})`;
 
       const q = searchEl.value.trim().toLowerCase();
-      let visible = filter === "ACTION" ? [...buys, ...shorts]
+      let visible = filter === "ACTION" ? [...buys, ...shorts].sort((a, b) => rankBy === "ir" ? (b.score - a.score || b.ir - a.ir) : (Math.abs(b.expRetPct) - Math.abs(a.expRetPct)))
         : filter === "BUY" ? buys
         : filter === "SHORT" ? shorts : neutrals;
       if (q) {
