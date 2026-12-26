@@ -199,6 +199,7 @@ def fetch_ssga_navhist(sym: str) -> dict:
 
     last_dt, last_nav, last_sh = ordered[-1]
     aum_b = (last_nav * last_sh) / 1e9
+    hist5 = [round(x[1], 1) for x in daily_flows[-5:]]
     return {
         "flowAsOf": last_dt,
         "aumB": round(aum_b, 2),
@@ -208,6 +209,7 @@ def fetch_ssga_navhist(sym: str) -> dict:
         "flow20d": round(f20, 1),
         "ewma5d": round(ewma_5d, 1),
         "blend5_10": round(blend_5_10, 1),
+        "hist5": hist5,
     }
 
 
@@ -295,6 +297,10 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
         last_date = datetime.fromtimestamp(last_ts, timezone.utc).strftime("%Y-%m-%d")
         ret_5d = (triples[-1][1] / triples[-6][1] - 1.0) if len(triples) >= 6 else 0.0
         ret_1d = (triples[-1][1] / triples[-2][1] - 1.0) if len(triples) >= 2 else 0.0
+        ret_20d = (triples[-1][1] / triples[-21][1] - 1.0) if len(triples) >= 21 else ret_5d
+        adj_vals = [a for _, a, _, _ in triples[-60:]]
+        lo60, hi60 = min(adj_vals), max(adj_vals)
+        pos60 = round(((adj_vals[-1] - lo60) / (hi60 - lo60)) * 100.0) if hi60 > lo60 else 50
 
         recent20 = triples[-20:]
         adv_usd_m = sum(c * v for c, _, v, _ in recent20) / len(recent20) / 1e6
@@ -323,6 +329,8 @@ def fetch_yahoo_stats(ticker: str) -> dict | None:
             "lastDate": last_date,
             "ret1d": round(ret_1d, 4),
             "ret5d": round(ret_5d, 4),
+            "ret20d": round(ret_20d, 4),
+            "pos60": int(pos60),
             "advM": round(adv_usd_m, 2),
             "dailyVol": round(daily_vol, 5),
             "annVol": round(daily_vol * math.sqrt(252), 4),
@@ -637,31 +645,35 @@ def fetch_lighter_equities(stocks_out: list[dict], mkt: dict | None = None) -> t
                 "frApr": round(fr8h * 3.0 * 365.0 * 100.0, 2),
             }
 
-        # Fetch top-5 L2 spread & depth concurrently for matched equity perps + SPY/QQQ hedges
-        def probe_book(item: tuple[str, dict]) -> tuple[str, float | None, float, float]:
+        # Fetch top-5 L2 spread, best bid/ask, & depth concurrently for matched equity perps + hedges
+        def probe_book(item: tuple[str, dict]) -> tuple[str, float | None, float, float, float | None, float | None]:
             sym, info = item
             try:
                 ob = json.loads(http_get(LIGHTER_BOOK_URL.format(mid=info["id"]), timeout=10))
                 bids, asks = ob.get("bids") or [], ob.get("asks") or []
                 if not bids or not asks:
-                    return sym, None, 0.0, 0.0
+                    return sym, None, 0.0, 0.0, None, None
                 b0, a0 = float(bids[0]["price"]), float(asks[0]["price"])
                 mid_px = (b0 + a0) / 2.0
                 spr = ((a0 - b0) / mid_px) * 10000.0 if mid_px > 0 else None
                 bid_k = sum(float(x["price"]) * float(x["remaining_base_amount"]) for x in bids[:5]) / 1000.0
                 ask_k = sum(float(x["price"]) * float(x["remaining_base_amount"]) for x in asks[:5]) / 1000.0
-                return sym, (round(spr, 1) if spr is not None else None), round(bid_k, 1), round(ask_k, 1)
+                return sym, (round(spr, 1) if spr is not None else None), round(bid_k, 1), round(ask_k, 1), round(b0, 2), round(a0, 2)
             except Exception:
-                return sym, None, 0.0, 0.0
+                return sym, None, 0.0, 0.0, None, None
 
         combined = list(tradable.items()) + list(hedges.items())
         with ThreadPoolExecutor(max_workers=10) as ex:
-            for sym, spr, bid_k, ask_k in ex.map(probe_book, combined):
+            for sym, spr, bid_k, ask_k, b0, a0 in ex.map(probe_book, combined):
                 target_dict = tradable if sym in tradable else hedges
                 if spr is not None:
                     target_dict[sym]["sprBps"] = spr
                 target_dict[sym]["bidK"] = bid_k
                 target_dict[sym]["askK"] = ask_k
+                if b0 is not None:
+                    target_dict[sym]["bidPx"] = b0
+                if a0 is not None:
+                    target_dict[sym]["askPx"] = a0
 
         print(f"Matched {len(tradable)} active Lighter equities + {len(hedges)} index hedges (excluded reduce-only: {sorted(reduce_only)})")
     except Exception as exc:
@@ -742,6 +754,7 @@ def main() -> int:
     qqq_rets = mkt.get("QQQ", {}).get("retMap") or {}
 
     spy_ret5d = mkt.get("SPY", {}).get("ret5d", 0.0)
+    spy_ret20d = mkt.get("SPY", {}).get("ret20d", 0.0)
     etfs_out = []
     for sym in ordered_funds:
         fr = fund_results[sym]
@@ -761,6 +774,7 @@ def main() -> int:
             "flow20d": nv.get("flow20d", 0.0),
             "ewma5d": nv.get("ewma5d", 0.0),
             "blend5_10": nv.get("blend5_10", 0.0),
+            "hist5": nv.get("hist5", []),
             "price": st.get("price"),
             "ret1d": st.get("ret1d"),
             "ret5d": st.get("ret5d"),
@@ -804,6 +818,8 @@ def main() -> int:
             "p": st["price"],
             "r1": st["ret1d"],
             "r5": st["ret5d"],
+            "rs20": round((st.get("ret20d", 0.0) - spy_ret20d) * 100.0, 1),
+            "pos60": st.get("pos60", 50),
             "adv": st["advM"],
             "vol": st["dailyVol"],
             "bS": b_spy if b_spy is not None else 1.0,
