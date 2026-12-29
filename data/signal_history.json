@@ -2,6 +2,115 @@
   "methodology": "Forward-only Next-5D EWMA ledger (ADV >= $250M, >=0.20% 5d ADV gate, lambda=1.2x). Settled after >=5 trading days.",
   "entries": [
     {
+      "asof": "2026-12-29",
+      "flows_asof": "2026-12-28",
+      "gross_ewma5d_m": 4001.1,
+      "buy_count": 10,
+      "short_count": 13,
+      "top_pair": {
+        "long": "TMO",
+        "short": "MA",
+        "long_wt": 0.367,
+        "short_wt": 0.633,
+        "expected_spread_pct": 0.75
+      },
+      "buys": [
+        {
+          "t": "TMO",
+          "entry": 729.28,
+          "er": 0.4,
+          "flowM": 35.3,
+          "part": 0.59,
+          "vol": 0.01963,
+          "driver": "XLV"
+        },
+        {
+          "t": "DLR",
+          "entry": 171.89,
+          "er": 0.39,
+          "flowM": 9.1,
+          "part": 0.51,
+          "vol": 0.02038,
+          "driver": "XLRE"
+        },
+        {
+          "t": "BIIB",
+          "entry": 305.73,
+          "er": 0.77,
+          "flowM": 11.5,
+          "part": 0.51,
+          "vol": 0.04053,
+          "driver": "XBI"
+        },
+        {
+          "t": "BMY",
+          "entry": 56.65,
+          "er": 0.41,
+          "flowM": 15.2,
+          "part": 0.36,
+          "vol": 0.02571,
+          "driver": "XLV"
+        },
+        {
+          "t": "CMCSA",
+          "entry": 27.42,
+          "er": 0.4,
+          "flowM": 13.5,
+          "part": 0.35,
+          "vol": 0.02541,
+          "driver": "XLC"
+        }
+      ],
+      "shorts": [
+        {
+          "t": "MA",
+          "entry": 684.53,
+          "er": -0.35,
+          "flowM": -117.8,
+          "part": 1.34,
+          "vol": 0.01138,
+          "driver": "XLF"
+        },
+        {
+          "t": "JPM",
+          "entry": 311.47,
+          "er": -0.39,
+          "flowM": -138.7,
+          "part": 1.11,
+          "vol": 0.01384,
+          "driver": "XLF"
+        },
+        {
+          "t": "MS",
+          "entry": 167.31,
+          "er": -0.39,
+          "flowM": -42.9,
+          "part": 0.87,
+          "vol": 0.01575,
+          "driver": "XLF"
+        },
+        {
+          "t": "BNY",
+          "entry": 141.87,
+          "er": -0.41,
+          "flowM": -16.4,
+          "part": 0.84,
+          "vol": 0.01659,
+          "driver": "XLF"
+        },
+        {
+          "t": "BX",
+          "entry": 114.97,
+          "er": -0.45,
+          "flowM": -18.7,
+          "part": 0.75,
+          "vol": 0.01935,
+          "driver": "XLF"
+        }
+      ],
+      "settled_asof": null
+    },
+    {
       "asof": "2026-12-28",
       "flows_asof": "2026-12-24",
       "gross_ewma5d_m": 4697.2,
@@ -543,5 +652,5 @@
       "hit_rate_pct": 0.0
     }
   ],
-  "updated_at_utc": "2026-12-28T22:53:57Z"
+  "updated_at_utc": "2026-12-29T20:22:17Z"
 }
