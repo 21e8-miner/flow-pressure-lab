@@ -2,6 +2,115 @@
   "methodology": "Forward-only Next-5D EWMA ledger (ADV >= $250M, >=0.20% 5d ADV gate, lambda=1.2x). Settled after >=5 trading days.",
   "entries": [
     {
+      "asof": "2026-12-30",
+      "flows_asof": "2026-12-29",
+      "gross_ewma5d_m": 3534.7,
+      "buy_count": 7,
+      "short_count": 8,
+      "top_pair": {
+        "long": "TTWO",
+        "short": "BNY",
+        "long_wt": 0.339,
+        "short_wt": 0.661,
+        "expected_spread_pct": 0.98
+      },
+      "buys": [
+        {
+          "t": "TTWO",
+          "entry": 204.87,
+          "er": 0.62,
+          "flowM": 17.5,
+          "part": 0.55,
+          "vol": 0.03137,
+          "driver": "XLC"
+        },
+        {
+          "t": "TMUS",
+          "entry": 168.21,
+          "er": 0.37,
+          "flowM": 19.2,
+          "part": 0.51,
+          "vol": 0.01921,
+          "driver": "XLC"
+        },
+        {
+          "t": "CMCSA",
+          "entry": 27.3,
+          "er": 0.47,
+          "flowM": 18.0,
+          "part": 0.47,
+          "vol": 0.02532,
+          "driver": "XLC"
+        },
+        {
+          "t": "ECHO",
+          "entry": 98.57,
+          "er": 0.39,
+          "flowM": 6.5,
+          "part": 0.41,
+          "vol": 0.02246,
+          "driver": "XLC"
+        },
+        {
+          "t": "CHTR",
+          "entry": 181.28,
+          "er": 0.63,
+          "flowM": 9.6,
+          "part": 0.42,
+          "vol": 0.03631,
+          "driver": "XLC"
+        }
+      ],
+      "shorts": [
+        {
+          "t": "BNY",
+          "entry": 139.82,
+          "er": -0.36,
+          "flowM": -13.0,
+          "part": 0.68,
+          "vol": 0.0161,
+          "driver": "XLF"
+        },
+        {
+          "t": "EXE",
+          "entry": 82.36,
+          "er": -0.44,
+          "flowM": -8.0,
+          "part": 0.6,
+          "vol": 0.02118,
+          "driver": "XOP"
+        },
+        {
+          "t": "BX",
+          "entry": 112.93,
+          "er": -0.37,
+          "flowM": -11.8,
+          "part": 0.48,
+          "vol": 0.01974,
+          "driver": "XLF"
+        },
+        {
+          "t": "NUE",
+          "entry": 278.55,
+          "er": -0.49,
+          "flowM": -8.2,
+          "part": 0.46,
+          "vol": 0.02676,
+          "driver": "XLB"
+        },
+        {
+          "t": "KKR",
+          "entry": 91.41,
+          "er": -0.39,
+          "flowM": -8.9,
+          "part": 0.41,
+          "vol": 0.0226,
+          "driver": "XLF"
+        }
+      ],
+      "settled_asof": null
+    },
+    {
       "asof": "2026-12-29",
       "flows_asof": "2026-12-28",
       "gross_ewma5d_m": 4001.1,
@@ -297,7 +406,9 @@
           "flowM": 10.1,
           "part": 0.66,
           "vol": 0.0197,
-          "driver": "XLP"
+          "driver": "XLP",
+          "exit": 65.37,
+          "realizedPct": -3.21
         },
         {
           "t": "TWST",
@@ -306,7 +417,9 @@
           "flowM": 7.3,
           "part": 0.56,
           "vol": 0.05932,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 121.41,
+          "realizedPct": -1.58
         },
         {
           "t": "SYY",
@@ -315,7 +428,9 @@
           "flowM": 8.6,
           "part": 0.56,
           "vol": 0.01763,
-          "driver": "XLP"
+          "driver": "XLP",
+          "exit": 78.54,
+          "realizedPct": -0.68
         },
         {
           "t": "TGT",
@@ -324,7 +439,9 @@
           "flowM": 16.6,
           "part": 0.49,
           "vol": 0.023,
-          "driver": "XLP"
+          "driver": "XLP",
+          "exit": 158.82,
+          "realizedPct": -0.45
         },
         {
           "t": "NBIX",
@@ -333,7 +450,9 @@
           "flowM": 6.1,
           "part": 0.43,
           "vol": 0.02204,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 160.56,
+          "realizedPct": -2.07
         }
       ],
       "shorts": [
@@ -344,7 +463,9 @@
           "flowM": -7.3,
           "part": 0.47,
           "vol": 0.01959,
-          "driver": "XLE"
+          "driver": "XLE",
+          "exit": 94.27,
+          "realizedPct": 1.23
         },
         {
           "t": "TRGP",
@@ -353,7 +474,9 @@
           "flowM": -7.5,
           "part": 0.35,
           "vol": 0.02277,
-          "driver": "XLE"
+          "driver": "XLE",
+          "exit": 316.98,
+          "realizedPct": 1.43
         },
         {
           "t": "SLB",
@@ -362,7 +485,9 @@
           "flowM": -7.2,
           "part": 0.3,
           "vol": 0.02557,
-          "driver": "XLE"
+          "driver": "XLE",
+          "exit": 46.92,
+          "realizedPct": 1.78
         },
         {
           "t": "CEG",
@@ -371,7 +496,9 @@
           "flowM": -12.3,
           "part": 0.24,
           "vol": 0.03388,
-          "driver": "XLU"
+          "driver": "XLU",
+          "exit": 268.04,
+          "realizedPct": -4.3
         },
         {
           "t": "VST",
@@ -380,10 +507,16 @@
           "flowM": -7.0,
           "part": 0.23,
           "vol": 0.02927,
-          "driver": "XLU"
+          "driver": "XLU",
+          "exit": 141.68,
+          "realizedPct": -4.76
         }
       ],
-      "settled_asof": null
+      "settled_asof": "2026-12-30",
+      "buy_avg_pct": -1.6,
+      "short_avg_pct": -0.92,
+      "ls_spread_pct": -0.67,
+      "hit_rate_pct": 20.0
     },
     {
       "asof": "2026-12-21",
@@ -652,5 +785,5 @@
       "hit_rate_pct": 0.0
     }
   ],
-  "updated_at_utc": "2026-12-29T20:22:17Z"
+  "updated_at_utc": "2026-12-30T19:51:31Z"
 }
