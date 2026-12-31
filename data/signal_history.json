@@ -2,6 +2,115 @@
   "methodology": "Forward-only Next-5D EWMA ledger (ADV >= $250M, >=0.20% 5d ADV gate, lambda=1.2x). Settled after >=5 trading days.",
   "entries": [
     {
+      "asof": "2026-12-31",
+      "flows_asof": "2026-12-30",
+      "gross_ewma5d_m": 3370.3,
+      "buy_count": 5,
+      "short_count": 6,
+      "top_pair": {
+        "long": "TTWO",
+        "short": "EXE",
+        "long_wt": 0.403,
+        "short_wt": 0.597,
+        "expected_spread_pct": 1.06
+      },
+      "buys": [
+        {
+          "t": "TTWO",
+          "entry": 204.48,
+          "er": 0.53,
+          "flowM": 12.5,
+          "part": 0.4,
+          "vol": 0.03127,
+          "driver": "XLC"
+        },
+        {
+          "t": "CMCSA",
+          "entry": 27.22,
+          "er": 0.41,
+          "flowM": 13.9,
+          "part": 0.36,
+          "vol": 0.02532,
+          "driver": "XLC"
+        },
+        {
+          "t": "CHTR",
+          "entry": 176.28,
+          "er": 0.54,
+          "flowM": 6.7,
+          "part": 0.3,
+          "vol": 0.03663,
+          "driver": "XLC"
+        },
+        {
+          "t": "CEG",
+          "entry": 267.24,
+          "er": 0.41,
+          "flowM": 11.6,
+          "part": 0.25,
+          "vol": 0.03032,
+          "driver": "XLU"
+        },
+        {
+          "t": "VST",
+          "entry": 139.22,
+          "er": 0.36,
+          "flowM": 6.1,
+          "part": 0.21,
+          "vol": 0.02893,
+          "driver": "XLU"
+        }
+      ],
+      "shorts": [
+        {
+          "t": "EXE",
+          "entry": 82.5,
+          "er": -0.53,
+          "flowM": -11.6,
+          "part": 0.87,
+          "vol": 0.02109,
+          "driver": "XOP"
+        },
+        {
+          "t": "FANG",
+          "entry": 175.21,
+          "er": -0.45,
+          "flowM": -11.9,
+          "part": 0.71,
+          "vol": 0.01975,
+          "driver": "XOP"
+        },
+        {
+          "t": "OXY",
+          "entry": 53.27,
+          "er": -0.4,
+          "flowM": -12.2,
+          "part": 0.61,
+          "vol": 0.01897,
+          "driver": "XOP"
+        },
+        {
+          "t": "EOG",
+          "entry": 149.48,
+          "er": -0.39,
+          "flowM": -13.6,
+          "part": 0.58,
+          "vol": 0.01897,
+          "driver": "XOP"
+        },
+        {
+          "t": "EQT",
+          "entry": 47.03,
+          "er": -0.44,
+          "flowM": -11.3,
+          "part": 0.54,
+          "vol": 0.02217,
+          "driver": "XOP"
+        }
+      ],
+      "settled_asof": null
+    },
+    {
       "asof": "2026-12-30",
       "flows_asof": "2026-12-29",
       "gross_ewma5d_m": 3534.7,
@@ -343,7 +452,9 @@
           "flowM": 6.6,
           "part": 0.51,
           "vol": 0.05709,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 117.59,
+          "realizedPct": -3.72
         },
         {
           "t": "UTHR",
@@ -352,7 +463,9 @@
           "flowM": 5.9,
           "part": 0.47,
           "vol": 0.02733,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 550.13,
+          "realizedPct": -2.24
         },
         {
           "t": "NBIX",
@@ -361,7 +474,9 @@
           "flowM": 5.7,
           "part": 0.42,
           "vol": 0.02108,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 159.71,
+          "realizedPct": -2.86
         },
         {
           "t": "PRAX",
@@ -370,7 +485,9 @@
           "flowM": 5.3,
           "part": 0.37,
           "vol": 0.0541,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 323.15,
+          "realizedPct": -3.82
         },
         {
           "t": "BIIB",
@@ -379,11 +496,17 @@
           "flowM": 7.3,
           "part": 0.31,
           "vol": 0.04073,
-          "driver": "XBI"
+          "driver": "XBI",
+          "exit": 301.01,
+          "realizedPct": -1.12
         }
       ],
       "shorts": [],
-      "settled_asof": null
+      "settled_asof": "2026-12-31",
+      "buy_avg_pct": -2.75,
+      "short_avg_pct": 0.0,
+      "ls_spread_pct": -2.75,
+      "hit_rate_pct": 0.0
     },
     {
       "asof": "2026-12-23",
@@ -785,5 +908,5 @@
       "hit_rate_pct": 0.0
     }
   ],
-  "updated_at_utc": "2026-12-30T19:51:31Z"
+  "updated_at_utc": "2026-12-31T20:07:46Z"
 }
